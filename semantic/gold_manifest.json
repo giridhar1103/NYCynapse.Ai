@@ -904,11 +904,11 @@
      "type": "VARCHAR"
     },
     "cyclists_injured": {
-     "description": "Cyclists injured.",
+     "description": "Pedal cyclists injured. E-bike, e-scooter and moped riders are not here: see other_motorized_injured.",
      "type": "SMALLINT"
     },
     "cyclists_killed": {
-     "description": "Cyclists killed.",
+     "description": "Pedal cyclists killed. E-bike, e-scooter and moped riders are not here: see other_motorized_killed.",
      "type": "SMALLINT"
     },
     "has_fatality": {
@@ -920,7 +920,11 @@
      "type": "BOOLEAN"
     },
     "involves_cyclist_harm": {
-     "description": "A cyclist was hurt or killed.",
+     "description": "A pedal cyclist was hurt or killed.",
+     "type": "BOOLEAN"
+    },
+    "involves_other_motorized_harm": {
+     "description": "An e-bike, e-scooter, moped or other motorized rider was hurt or killed.",
      "type": "BOOLEAN"
     },
     "involves_pedestrian_harm": {
@@ -950,6 +954,14 @@
     "on_street_name": {
      "description": "Street of the crash.",
      "type": "VARCHAR"
+    },
+    "other_motorized_injured": {
+     "description": "E-bike, e-scooter, moped and other motorized riders injured (NYPD other motorized). Add to cyclists_injured for everyone hurt riding a bike or scooter.",
+     "type": "SMALLINT"
+    },
+    "other_motorized_killed": {
+     "description": "E-bike, e-scooter, moped and other motorized riders killed (NYPD other motorized). Add to cyclists_killed for everyone killed riding a bike or scooter.",
+     "type": "SMALLINT"
     },
     "pedestrians_injured": {
      "description": "Pedestrians injured.",

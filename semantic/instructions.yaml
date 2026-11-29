@@ -32,6 +32,13 @@ instructions:
     text: >
       NYPD publishes crash reports months late. Say so when a question reaches into the last
       four months, and check coverage before calling a recent drop real.
+  - id: bike_riders
+    applies_to: [safety]
+    text: >
+      cyclists_injured and cyclists_killed count pedal cyclists only. NYPD files e-bike, e-scooter
+      and moped riders as other motorized (other_motorized_injured, other_motorized_killed), and
+      most bike lane deaths are now in that group. For bike or cyclist crashes, give both and say
+      which is which.
   - id: worst_line
     applies_to: [subway]
     text: >

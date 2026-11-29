@@ -23,6 +23,8 @@ models:
       - {name: has_fatality, column: has_fatality, kind: boolean, synonyms: [fatal, deadly]}
       - {name: involves_pedestrian_harm, column: involves_pedestrian_harm, kind: boolean}
       - {name: involves_cyclist_harm, column: involves_cyclist_harm, kind: boolean}
+      - {name: involves_other_motorized_harm, column: involves_other_motorized_harm, kind: boolean,
+         synonyms: [e-bike crash, scooter crash, moped crash]}
       - {name: street, column: on_street_name, values: index, synonyms: [road]}
       - {name: police_precinct, column: police_precinct, kind: numeric, geo_level: police_precinct}
       - {name: crash_hour, column: crash_hour, kind: numeric}
@@ -39,6 +41,8 @@ models:
       - {name: cyclists_killed, expr: cyclists_killed, agg: sum}
       - {name: motorists_injured, expr: motorists_injured, agg: sum}
       - {name: motorists_killed, expr: motorists_killed, agg: sum}
+      - {name: other_motorized_injured, expr: other_motorized_injured, agg: sum}
+      - {name: other_motorized_killed, expr: other_motorized_killed, agg: sum}
 
   - name: collision_people
     table: gold.fct_collision_person

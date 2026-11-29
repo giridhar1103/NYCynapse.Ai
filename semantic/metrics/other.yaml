@@ -110,7 +110,7 @@ metrics:
 
   - id: cyclists_injured
     label: Cyclists injured
-    description: Cyclists injured in crashes.
+    description: Pedal cyclists injured in crashes. NYPD counts e-bike, e-scooter and moped riders separately, as other motorized.
     unit: people
     format: count
     additivity: additive
