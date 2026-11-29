@@ -299,8 +299,29 @@ def _rider_note(columns: list[str]) -> str:
         return ""
     return (
         "Other motorized is NYPD's group for e-bike, e-scooter and moped riders, counted apart "
-        "from (pedal) cyclists, pedestrians and vehicle occupants"
+        "from (pedal) cyclists, pedestrians and vehicle occupants. Call them e-bike, scooter and "
+        "moped riders in the answer; the bare label means nothing to a reader"
     )
+
+
+_BIKE_HARM = re.compile(r"\b(cyclists?|bikes?|bicycl\w*|biking|e-?bikes?|bikers?)\b", re.I)
+_HARM = re.compile(r"crash|collision|injur|hurt|kill|death|died|dead|fatal|hit\b", re.I)
+
+
+def _with_riders(question: str) -> str:
+    """A bike crash question with the e-bike riders asked for too. The planner reads
+    "cyclists" literally, and NYPD files e-bike, scooter and moped riders apart as other
+    motorized, so a pedal-only count leaves out most of the people riding in bike lanes."""
+    if (
+        _BIKE_HARM.search(question)
+        and _HARM.search(question)
+        and not re.search(r"other.?motori[sz]ed", question, re.I)
+    ):
+        return (
+            question + " Give other motorized (e-bike, scooter, moped riders) next to the "
+            "pedal cyclists, same place and dates."
+        )
+    return question
 
 
 def ask_lake(
@@ -314,7 +335,7 @@ def ask_lake(
     ctx.sql_gate = lake._run_lock
     try:
         graph = build(ctx, grounding=True, planning=True, examples=True)
-        state: dict = {"question": question, "as_of": as_of, "repairs": 0}
+        state: dict = {"question": _with_riders(question), "as_of": as_of, "repairs": 0}
         t0 = time.monotonic()
         for update in graph.stream(state, stream_mode="updates"):
             for node, change in update.items():

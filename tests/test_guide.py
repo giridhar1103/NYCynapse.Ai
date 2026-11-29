@@ -5110,3 +5110,15 @@ def test_a_crash_result_with_other_motorized_riders_says_who_they_are():
     assert _rider_note(["year", "persons_killed"]) == ""
     assert "pedal cyclists only" in _rider_note(["year", "cyclists_injured"])
     assert "pedal cyclists only" not in _rider_note(["cyclists_injured", "other_motorized_injured"])
+
+
+def test_a_bike_crash_question_asks_the_lake_for_e_bike_riders_too():
+    from nycynapse.agent.lake import _with_riders
+
+    assert "other motorized" in _with_riders("How many cyclists were injured in Queens in 2026?")
+    assert "other motorized" in _with_riders("are more people on bikes getting hurt in the bronx")
+    assert _with_riders("How many Citi Bike rides started in Williamsburg?") == (
+        "How many Citi Bike rides started in Williamsburg?"
+    )
+    q = "Cyclists and other motorized riders killed in 2026"
+    assert _with_riders(q) == q
