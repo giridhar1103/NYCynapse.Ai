@@ -10,6 +10,62 @@
    "description": "",
    "meta": {}
   },
+  "agg_trip_times_zone_pair": {
+   "columns": {
+    "day_type": {
+     "description": "weekday or weekend.",
+     "type": "VARCHAR"
+    },
+    "dropoff_zone_id": {
+     "description": "Dropoff taxi zone.",
+     "type": "SMALLINT"
+    },
+    "fare_usd_median": {
+     "description": "Typical amount paid before tip, tolls and fees included.",
+     "type": "INTEGER"
+    },
+    "minutes_median": {
+     "description": "Typical trip time in minutes.",
+     "type": "INTEGER"
+    },
+    "minutes_p25": {
+     "description": "A quick trip: a quarter of trips were faster.",
+     "type": "INTEGER"
+    },
+    "minutes_p75": {
+     "description": "A slow trip: a quarter of trips were slower.",
+     "type": "INTEGER"
+    },
+    "pickup_hour": {
+     "description": "Pickup hour in New York.",
+     "type": "TINYINT"
+    },
+    "pickup_zone_id": {
+     "description": "Pickup taxi zone.",
+     "type": "SMALLINT"
+    },
+    "ride_kind": {
+     "description": "taxi (yellow and green) or app (Uber, Lyft and other high-volume services).",
+     "type": "VARCHAR"
+    },
+    "since_month": {
+     "description": "First month of trips used.",
+     "type": "TIMESTAMP"
+    },
+    "trips": {
+     "description": "Trips behind the figures.",
+     "type": "HUGEINT"
+    }
+   },
+   "description": "Typical car trip times and fares between two taxi zones, by ride kind (taxi or app), weekday or weekend and local pickup hour, from the last three months of plausible taxi and app trips. Minutes and fares are read from 2 minute and 2 dollar buckets, so they are accurate to about a minute or a dollar. Pairs with fewer than 8 trips in an hour are left out.",
+   "meta": {
+    "day type and hour": null,
+    "domain": "rideshare_taxi",
+    "dropoff zone": null,
+    "grain": "one row per ride kind",
+    "pickup zone": null
+   }
+  },
   "agg_trips_zone_hourly": {
    "columns": {
     "cbd_congestion_fee_usd_sum": {
@@ -568,6 +624,10 @@
      "description": "Community district at the middle of the link.",
      "type": "SMALLINT"
     },
+    "is_stuck": {
+     "description": "Sensor stuck near zero: normal readings under 10 mph for four weeks, nights included. Its readings are not valid in fct_traffic_speed.",
+     "type": "BOOLEAN"
+    },
     "last_reading_at": {
      "description": "Latest reading for the link.",
      "type": "TIMESTAMP WITH TIME ZONE"
@@ -809,7 +869,7 @@
     },
     "collision_id": {
      "description": "Crash id.",
-     "type": "BIGINT"
+     "type": "VARCHAR"
     },
     "community_district": {
      "description": "Community district.",
@@ -952,7 +1012,7 @@
     },
     "collision_id": {
      "description": "Crash. Joins to fct_collision.",
-     "type": "BIGINT"
+     "type": "VARCHAR"
     },
     "contributing_factor": {
      "description": "Contributing factor recorded for this person.",
@@ -992,7 +1052,7 @@
     },
     "person_record_id": {
      "description": "Person record id.",
-     "type": "BIGINT"
+     "type": "VARCHAR"
     },
     "person_type": {
      "description": "pedestrian, bicyclist, occupant or other motorized.",
@@ -1684,7 +1744,7 @@
      "type": "DOUBLE"
     },
     "is_plausible": {
-     "description": "False for trips with impossible times, distances or totals.",
+     "description": "False for trips with impossible times, distances or totals: over 6 hours, 200 miles or $1,000.",
      "type": "BOOLEAN"
     },
     "is_street_hail": {
@@ -1764,7 +1824,7 @@
   "fct_traffic_speed": {
    "columns": {
     "is_valid": {
-     "description": "True for normal readings. Use only these for speed averages.",
+     "description": "True for normal readings from a working sensor (not dim_traffic_link.is_stuck). Use only these for speed averages.",
      "type": "BOOLEAN"
     },
     "link_id": {
@@ -2046,6 +2106,51 @@
     "grain": "one row per gap"
    }
   },
+  "ops_incident": {
+   "columns": {
+    "is_open": {
+     "description": "True while it lasts.",
+     "type": "BOOLEAN"
+    },
+    "key": {
+     "description": "What the problem is about, stable while it lasts.",
+     "type": "VARCHAR"
+    },
+    "kind": {
+     "description": "load_late, load_failing, source_late, volume_drop, spool_backlog, dead_batches, disk_low, job_late, job_failed, catalog_large or check_failed.",
+     "type": "VARCHAR"
+    },
+    "last_seen_at": {
+     "description": "When it was last seen.",
+     "type": "TIMESTAMP WITH TIME ZONE"
+    },
+    "message": {
+     "description": "The problem in words.",
+     "type": "VARCHAR"
+    },
+    "opened_at": {
+     "description": "When it was first seen.",
+     "type": "TIMESTAMP WITH TIME ZONE"
+    },
+    "resolved_at": {
+     "description": "When it was gone.",
+     "type": "TIMESTAMP WITH TIME ZONE"
+    },
+    "severity": {
+     "description": "warn or error.",
+     "type": "VARCHAR"
+    },
+    "source": {
+     "description": "Ingestion source, when it concerns one.",
+     "type": "VARCHAR"
+    }
+   },
+   "description": "Problems found by the lake's health check, open ones and those resolved in the last 30 days.",
+   "meta": {
+    "domain": "pipeline_ops",
+    "grain": "one row per problem and time it opened"
+   }
+  },
   "ops_source_freshness": {
    "columns": {
     "cadence": {
@@ -2057,12 +2162,16 @@
      "type": "TIMESTAMP WITH TIME ZONE"
     },
     "coverage_end": {
-     "description": "Latest event time in the table.",
+     "description": "Latest event time questions may rely on; taxi tables end with the last month loaded.",
      "type": "TIMESTAMP WITH TIME ZONE"
     },
     "coverage_start": {
-     "description": "Earliest event time in the table.",
+     "description": "Earliest event time questions may rely on; stray earlier dates are ignored.",
      "type": "TIMESTAMP WITH TIME ZONE"
+    },
+    "data_sla": {
+     "description": "How old the newest event may be before the source counts as late.",
+     "type": "INTERVAL"
     },
     "domain": {
      "description": "Domain of the source.",
@@ -2075,6 +2184,10 @@
     "hours_since_latest_event": {
      "description": "Hours between the latest event in the table and now.",
      "type": "DOUBLE"
+    },
+    "is_source_late": {
+     "description": "True when loads work but the source has stopped publishing.",
+     "type": "BOOLEAN"
     },
     "is_stale": {
      "description": "True when the last success is older than the SLA.",
