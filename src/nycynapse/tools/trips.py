@@ -2180,8 +2180,10 @@ def trip_plan(
             for o in options:
                 for x in o.get("lines") or []:
                     if x.get("mode") in ("train", "bus") and x.get("fare_url") and x.get("name"):
-                        if x["name"] not in ("PATH", "AirTrain") and not _MTA.search(
-                            x.get("agency", "")
+                        if (
+                            x["name"] != "AirTrain"
+                            and (x["name"] != "PATH" or _stale("path"))
+                            and not _MTA.search(x.get("agency", ""))
                         ):
                             pages.setdefault(x["name"], x["fare_url"])
                             if x.get("depart_ts"):
@@ -2199,6 +2201,8 @@ def trip_plan(
                         f"{name} prices are one-way adult fares bought ahead, from the MTA's fare "
                         f"charts; tickets bought on board cost more: {page}.{off}"
                     )
+                elif name == "PATH":
+                    lines.append(f"PATH fares changed in January, see {page}")
                 else:
                     lines.append(f"{name} fares depend on zones and time of day: {page}")
                 sources.append({"kind": "official", "title": f"{name} fares", "url": page})
@@ -2454,7 +2458,11 @@ FARE_PAGES = {
     "LIRR": "https://www.mta.info/fares-tolls/lirr-metro-north",
     "Metro-North": "https://www.mta.info/fares-tolls/lirr-metro-north",
     "NJ Transit": "https://www.njtransit.com/fares",
+    "PATH": "https://www.panynj.gov/path/en/fares.html",
 }
+# PATH goes up 25 cents every January through 2029; after this day its price is left out
+# until the table is updated with the new one.
+FARES_UNTIL = {"path": date(2026, 12, 31)}
 FARES = {
     "local": 3.00,
     "express": 7.25,
@@ -2504,6 +2512,12 @@ def _rail_prices(o: dict) -> dict[int, str | None]:
     return out
 
 
+def _stale(kind: str, today: date | None = None) -> bool:
+    until = FARES_UNTIL.get(kind)
+    today = today or datetime.now(ZoneInfo("America/New_York")).date()
+    return until is not None and today > until
+
+
 def _fare(o: dict) -> str:
     """What one adult pays for an itinerary, as far as fixed fares go: "$3.00", or "$3.00 plus
     the LIRR fare" when a zone-priced train is in it. Empty when it cannot be said."""
@@ -2521,8 +2535,11 @@ def _fare(o: dict) -> str:
             total += 0 if nj_rail or x.get("free") else FARES["airtrain"]
         elif name == "PATH":
             if not path:  # changing PATH trains is free
-                total += FARES["path"]
                 path = True
+                if _stale("path"):
+                    rail.append("PATH")
+                else:
+                    total += FARES["path"]
         elif mode == "ferry":
             low = name.lower()
             if "staten" in low or "st george" in low or "whitehall" in low:

@@ -5122,3 +5122,18 @@ def test_a_bike_crash_question_asks_the_lake_for_e_bike_riders_too():
     )
     q = "Cyclists and other motorized riders killed in 2026"
     assert _with_riders(q) == q
+
+
+def test_the_path_fare_is_left_out_once_the_january_increase_may_have_come():
+    from datetime import date
+    from unittest import mock
+
+    from nycynapse.tools import trips
+
+    o = {"lines": [{"mode": "train", "name": "PATH", "agency": "PATH"}]}
+    assert not trips._stale("path", date(2026, 12, 31))
+    assert trips._stale("path", date(2027, 1, 1))
+    with mock.patch.object(trips, "_stale", lambda kind: False):
+        assert trips._fare(o) == "$3.25"
+    with mock.patch.object(trips, "_stale", lambda kind: True):
+        assert trips._fare(o) == "plus the PATH fare"
