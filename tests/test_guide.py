@@ -5101,3 +5101,10 @@ def test_opening_hours_tries_the_name_alone_when_the_area_finds_nothing(monkeypa
     asked.clear()
     assert not H.opening_hours("Tra Di Noi", "2026-11-28").ok
     assert asked == ["Tra Di Noi"]  # no comma, no second ask
+
+
+def test_a_crash_result_with_other_motorized_riders_says_who_they_are():
+    from nycynapse.agent.lake import _rider_note
+
+    assert "e-bike, e-scooter and moped riders" in _rider_note(["year", "other_motorized_killed"])
+    assert _rider_note(["year", "cyclists_killed"]) == ""

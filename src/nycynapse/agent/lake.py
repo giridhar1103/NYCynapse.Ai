@@ -284,6 +284,17 @@ def _shuttle_note(columns: list[str], rows: list[list]) -> str:
     return "Route ids: " + ", ".join(f"{k} is {_ROUTE_NAMES[k]}" for k in sorted(seen))
 
 
+def _rider_note(columns: list[str]) -> str:
+    """Who NYPD's "other motorized" group is, when a crash result counts it; the column docs only
+    reach the SQL step, and the answer otherwise calls the group unexplained."""
+    if not any(re.search(r"other.?motori[sz]ed", str(c), re.I) for c in columns):
+        return ""
+    return (
+        "Other motorized is NYPD's group for e-bike, e-scooter and moped riders, counted apart "
+        "from (pedal) cyclists, pedestrians and vehicle occupants"
+    )
+
+
 def ask_lake(
     lake: Lake, question: str, as_of: str, emit: Callable[[dict], None] | None = None
 ) -> ToolResult:
@@ -353,6 +364,9 @@ def ask_lake(
     shuttles = _shuttle_note(columns, rows)
     if shuttles:
         notes.append(shuttles)
+    riders = _rider_note(columns)
+    if riders:
+        notes.append(riders)
     summary = (
         f"Lake answer to {question!r}"
         + (f" for {window.label}" if window else "")
