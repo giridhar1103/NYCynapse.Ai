@@ -304,6 +304,24 @@ def _rider_note(columns: list[str]) -> str:
     )
 
 
+def _heat_note(sql: str | None) -> str:
+    """What a heat count holds when the SQL splits 311's HEAT/HOT WATER type by descriptor_2;
+    the answer otherwise reads the type's name and says hot water is in it when it was left out."""
+    if not sql or "HEAT/HOT WATER" not in sql or "descriptor_2" not in sql:
+        return ""
+    if re.search(
+        r"descriptor_2\s*(?:!=|<>)\s*'NO HOT WATER'|NOT\s+IN\s*\([^)]*'NO HOT WATER'", sql, re.I
+    ):
+        return (
+            "This count leaves out the hot-water-only complaints (descriptor_2 NO HOT WATER); "
+            "it is no heat, alone or with no hot water. Call them heat complaints, not heat "
+            "and hot water"
+        )
+    if re.search(r"descriptor_2\s*=\s*'NO HOT WATER'", sql, re.I):
+        return "This count is the hot-water-only complaints (no heat problem reported with them)"
+    return ""
+
+
 _BIKE_HARM = re.compile(r"\b(cyclists?|bikes?|bicycl\w*|biking|e-?bikes?|bikers?)\b", re.I)
 _HARM = re.compile(r"crash|collision|injur|hurt|kill|death|died|dead|fatal|hit\b", re.I)
 
@@ -396,6 +414,9 @@ def ask_lake(
     riders = _rider_note(columns)
     if riders:
         notes.append(riders)
+    heat = _heat_note(state.get("sql"))
+    if heat:
+        notes.append(heat)
     summary = (
         f"Lake answer to {question!r}"
         + (f" for {window.label}" if window else "")

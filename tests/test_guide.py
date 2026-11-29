@@ -5146,6 +5146,19 @@ def test_a_bike_crash_question_asks_the_lake_for_e_bike_riders_too():
     assert _with_riders(q) == q
 
 
+def test_a_heat_count_without_hot_water_only_complaints_is_not_called_heat_and_hot_water():
+    from nycynapse.agent.lake import _heat_note
+
+    sql = (
+        "SELECT count(*) FROM gold.fct_service_request WHERE complaint_type = 'HEAT/HOT WATER' "
+        "AND descriptor_2 != 'NO HOT WATER'"
+    )
+    assert "not heat and hot water" in _heat_note(sql)
+    assert "hot-water-only" in _heat_note(sql.replace("!= 'NO HOT WATER'", "= 'NO HOT WATER'"))
+    assert _heat_note("SELECT 1 WHERE complaint_type = 'HEAT/HOT WATER'") == ""
+    assert _heat_note(None) == ""
+
+
 def test_the_path_fare_is_left_out_once_the_january_increase_may_have_come():
     from datetime import date
     from unittest import mock
