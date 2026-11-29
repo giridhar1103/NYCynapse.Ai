@@ -167,6 +167,16 @@ _DRAFT_SMELLS = [
         ),
         "it announces the current time; leave the clock out",
     ),
+    (
+        # "- 65 4th Ave: about $18 a bowl": a place the reader cannot look up or ask for.
+        re.compile(
+            r"^\s*[-*]\s+\**\d+[A-Za-z]?\s+(?:[NSEW]\.?\s+|East\s+|West\s+)?\w+(?:\s+\w+)?"
+            r"\s+(?:St|Ave?|Av|Street|Avenue|Blvd|Pl|Place|Rd|Road)\b\.?\**:",
+            re.M,
+        ),
+        "a list item names a place only by its street address; give the place's name, or "
+        "leave it out if no source names it",
+    ),
 ]
 
 

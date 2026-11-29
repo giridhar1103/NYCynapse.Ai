@@ -5103,6 +5103,28 @@ def test_opening_hours_tries_the_name_alone_when_the_area_finds_nothing(monkeypa
     assert asked == ["Tra Di Noi"]  # no comma, no second ask
 
 
+def test_opening_hours_drops_a_neighborhood_named_after_the_place_without_a_comma(monkeypatch):
+    from nycynapse.tools import hours as H
+
+    asked = []
+
+    def tagged(q):
+        asked.append(q)
+        if q != "Raku":
+            return None
+        return {
+            "name": "Raku",
+            "osm_type": "node",
+            "osm_id": 1,
+            "extratags": {"opening_hours": "Su 12:00-21:30"},
+        }
+
+    monkeypatch.setattr(H.osm, "tagged", tagged)
+    r = H.opening_hours("Raku East Village", "2026-11-29")
+    assert asked == ["Raku East Village", "Raku"]
+    assert r.ok and "Sunday, November 29: 12:00 PM to 9:30 PM" in r.summary
+
+
 def test_a_crash_result_with_other_motorized_riders_says_who_they_are():
     from nycynapse.agent.lake import _rider_note
 
@@ -5137,3 +5159,16 @@ def test_the_path_fare_is_left_out_once_the_january_increase_may_have_come():
         assert trips._fare(o) == "$3.25"
     with mock.patch.object(trips, "_stale", lambda kind: True):
         assert trips._fare(o) == "plus the PATH fare"
+
+
+def test_a_draft_that_names_a_place_only_by_its_address_is_sent_back():
+    from nycynapse.agent.core import _draft_issues
+
+    def flagged(t):
+        return any("street address" in i for i in _draft_issues(t))
+
+    assert flagged("- 65 4th Ave: about $18 to $20 a bowl, but hours unknown.")
+    assert flagged("- **210 E 14th St:** open late")
+    assert not flagged("- Raku: closes at 9:30 PM")
+    assert not flagged("- 34 St-Herald Sq: 2.53 million")
+    assert not flagged("- 125 St: walk to the M60")

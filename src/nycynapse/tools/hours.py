@@ -187,6 +187,17 @@ def _words(s: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", s.lower())) - {"the", "of", "and", "nyc", "new", "york"}
 
 
+def _without_area(place: str) -> str | None:
+    """The name before a neighborhood at the end, "Ippudo" in "Ippudo East Village"."""
+    from . import placenames
+
+    words = place.split()
+    for k in (3, 2, 1):
+        if len(words) > k and placenames._neighborhood(placenames._norm(" ".join(words[-k:]))):
+            return " ".join(words[:-k])
+    return None
+
+
 def opening_hours(place: str, date_from: str | None = None) -> ToolResult:
     """Opening hours of a museum, zoo, garden or venue for seven days, from OpenStreetMap."""
     place = (place or "").strip()[:100]
@@ -198,10 +209,13 @@ def opening_hours(place: str, date_from: str | None = None) -> ToolResult:
         # "Vessel, Hudson Yards" finds nothing, as the area is not part of its address; the
         # name alone finds it, and the name check below still guards against a wrong match.
         hit = osm.tagged(name_only)
+    if not hit and "," not in place and (head := _without_area(name_only)):
+        # "Ippudo East Village": the same, with no comma before the neighborhood.
+        hit, name_only = osm.tagged(head), head
     if not hit:
         return failed(f"OpenStreetMap had no match for {place!r} now; use the place's own site")
     name = hit.get("name") or ""
-    if not _words(place.split(",")[0]) & _words(name):
+    if not _words(name_only) & _words(name):
         return failed(f"OpenStreetMap's match for {place!r} was {name!r}, not the place")
     tags = hit.get("extratags") or {}
     tag = tags.get("opening_hours")
