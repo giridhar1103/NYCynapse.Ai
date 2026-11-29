@@ -5107,4 +5107,6 @@ def test_a_crash_result_with_other_motorized_riders_says_who_they_are():
     from nycynapse.agent.lake import _rider_note
 
     assert "e-bike, e-scooter and moped riders" in _rider_note(["year", "other_motorized_killed"])
-    assert _rider_note(["year", "cyclists_killed"]) == ""
+    assert _rider_note(["year", "persons_killed"]) == ""
+    assert "pedal cyclists only" in _rider_note(["year", "cyclists_injured"])
+    assert "pedal cyclists only" not in _rider_note(["cyclists_injured", "other_motorized_injured"])

@@ -288,6 +288,14 @@ def _rider_note(columns: list[str]) -> str:
     """Who NYPD's "other motorized" group is, when a crash result counts it; the column docs only
     reach the SQL step, and the answer otherwise calls the group unexplained."""
     if not any(re.search(r"other.?motori[sz]ed", str(c), re.I) for c in columns):
+        if any(re.search(r"cyclist", str(c), re.I) for c in columns):
+            # The planner reads "cyclists" literally and leaves the e-bike riders out.
+            return (
+                "These cyclist counts are pedal cyclists only. NYPD counts e-bike, e-scooter and "
+                "moped riders apart as other motorized, and they are not in this result: ask again "
+                "for other_motorized_injured or other_motorized_killed with the same place and "
+                "dates, then give both and say which is which"
+            )
         return ""
     return (
         "Other motorized is NYPD's group for e-bike, e-scooter and moped riders, counted apart "
