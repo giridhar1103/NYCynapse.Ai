@@ -184,7 +184,27 @@ def _extract(html: str, url: str) -> tuple[str, str]:
         )
         or ""
     )
+    if len(text) < 600:
+        plain = _plain(html)
+        if len(plain) > len(text) + 100:
+            text = plain
     return title, text
+
+
+def _plain(html: str) -> str:
+    """The page's text without its scripts, header, menus and footer, for pages where the
+    extractor keeps only a banner (nps.gov gave back just "An official website of the United
+    States government" and lost the one line saying where the hours are)."""
+    import html as entities
+
+    t = re.sub(
+        r"(?is)<(script|style|noscript|header|nav|footer|svg|form)\b[^>]*>.*?</\1\s*>", " ", html
+    )
+    t = re.sub(r"(?is)<!--.*?-->", " ", t)
+    t = re.sub(r"(?i)<(?:br|/p|/div|/li|/h\d|/tr)\b[^>]*>", "\n", t)
+    t = entities.unescape(re.sub(r"(?s)<[^>]+>", " ", t))
+    lines = [re.sub(r"[ \t\xa0]+", " ", x).strip() for x in t.split("\n")]
+    return "\n".join(x for x in lines if x)
 
 
 def _pdf_text(data: bytes) -> str:

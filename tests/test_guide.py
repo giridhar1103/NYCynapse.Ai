@@ -5146,6 +5146,23 @@ def test_a_bike_crash_question_asks_the_lake_for_e_bike_riders_too():
     assert _with_riders(q) == q
 
 
+def test_a_page_the_extractor_reduces_to_a_banner_is_read_as_plain_text():
+    from nycynapse.tools.web import _extract
+
+    html = (
+        "<html><head><title>Hours</title><script>var x = 1;</script></head><body>"
+        "<header><nav>Home | Visit | Fees</nav></header>"
+        "<div>An official website of the United States government</div>"
+        "<main><h1>Operating Hours</h1><p>The statue is reached only by ferry. Check the ferry "
+        "schedule for times.</p><p>Last updated: April 6, 2026</p></main>"
+        "<footer>Contact us</footer></body></html>"
+    )
+    title, text = _extract(html, "https://www.nps.gov/x/hours.htm")
+    assert title == "Hours"
+    assert "reached only by ferry" in text
+    assert "var x" not in text and "Home | Visit" not in text and "Contact us" not in text
+
+
 def test_each_lake_step_keeps_the_sql_it_ran():
     from nycynapse.agent.core import _step_sql
     from nycynapse.tools import ToolResult
