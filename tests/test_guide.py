@@ -5146,6 +5146,15 @@ def test_a_bike_crash_question_asks_the_lake_for_e_bike_riders_too():
     assert _with_riders(q) == q
 
 
+def test_each_lake_step_keeps_the_sql_it_ran():
+    from nycynapse.agent.core import _step_sql
+    from nycynapse.tools import ToolResult
+
+    assert _step_sql(ToolResult(summary="x", data={"sql": "SELECT 2"})) == {"sql": "SELECT 2"}
+    assert _step_sql(ToolResult(summary="x", data={"rows": []})) == {}
+    assert _step_sql(ToolResult(summary="x")) == {}
+
+
 def test_a_heat_count_without_hot_water_only_complaints_is_not_called_heat_and_hot_water():
     from nycynapse.agent.lake import _heat_note
 

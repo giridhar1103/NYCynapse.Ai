@@ -1056,6 +1056,7 @@ class Agent:
                     "ok": r["result"].ok,
                     "error": r["result"].error,
                     "ms": r.get("ms"),
+                    **_step_sql(r["result"]),
                 }
                 for r in t.results
             ]
@@ -1596,6 +1597,13 @@ def _result_text(r: dict, numbers: dict[str, int]) -> str:
     if r["tool"] == "trip_plan":
         text = _cited_lines(text, res.sources, numbers)
     return f"{head}. Sources: {cite or 'none'}\n{text}"
+
+
+def _step_sql(res: ToolResult) -> dict:
+    """The SQL a lake step ran, kept with the step: a turn's sources hold one lake entry, so a
+    second query's SQL would otherwise be lost from the record."""
+    data = res.data if isinstance(res.data, dict) else {}
+    return {"sql": data["sql"]} if isinstance(data.get("sql"), str) and data["sql"] else {}
 
 
 def _short(text: str, n: int = 160) -> str:

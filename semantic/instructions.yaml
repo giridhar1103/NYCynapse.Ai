@@ -39,6 +39,13 @@ instructions:
       and moped riders as other motorized (other_motorized_injured, other_motorized_killed), and
       most bike lane deaths are now in that group. For bike or cyclist crashes, give both and say
       which is which.
+  - id: crash_intersections
+    applies_to: [safety]
+    text: >
+      A crash report names the corner in either order: Hylan Blvd with cross street New Dorp Ln, or
+      New Dorp Ln with cross street Hylan Blvd. To count crashes by intersection, trim and uppercase
+      both names and group by least(on, cross) and greatest(on, cross), so both orders add up to one
+      corner, and leave out rows missing either name.
   - id: worst_line
     applies_to: [subway]
     text: >
