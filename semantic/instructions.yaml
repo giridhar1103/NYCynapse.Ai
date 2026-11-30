@@ -10,7 +10,7 @@ instructions:
       Heights (North) and (South) neighborhoods. Filter on all of them and add them up into one answer, unless
       the question asks to compare or list them.
   - id: partition_hint
-    applies_to: [rideshare_trips, taxi_trips, trips_by_zone_hour, bike_trips]
+    applies_to: [rideshare_trips, taxi_trips, trips_by_zone_hour, bike_trips, bike_rides_daily]
     text: >
       These tables are split by file_month. When the question covers whole months, add the
       matching file_month condition too.
@@ -20,6 +20,13 @@ instructions:
       Counts, waits, fares and distances by zone, borough, date or hour come from
       trips_by_zone_hour. Use the trip tables only for things the aggregate does not carry, such
       as medians, payment type, passenger count or dropoff location.
+  - id: prefer_bike_daily
+    applies_to: [bike]
+    text: >
+      Citi Bike ride counts, average ride length and e-bike share by day, month, start borough,
+      start neighborhood, bike type or rider type come from bike_rides_daily. Use bike_trips only
+      for what it does not carry: stations, hours of the day, end places, round trips by station
+      and distances.
   - id: complaint_matching
     applies_to: [city_services]
     text: >

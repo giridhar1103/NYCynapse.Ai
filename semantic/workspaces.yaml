@@ -32,7 +32,7 @@ workspaces:
     description: >
       Citi Bike rides since January 2024 and station availability captured live since
       October 2026.
-    models: [bike_trips, bike_station_status, bike_stations]
+    models: [bike_trips, bike_rides_daily, bike_station_status, bike_stations]
     shared: [boroughs, neighborhoods, taxi_zones, calendar]
     sample_questions:
       - How many Citi Bike rides started in Williamsburg in August 2026?

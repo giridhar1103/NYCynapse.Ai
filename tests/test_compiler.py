@@ -191,6 +191,20 @@ def test_days_picked_by_date_also_pick_their_monthly_partitions(compiler):
     assert "t0.file_month IN (DATE '2024-11-01', DATE '2025-11-01')" in sql
 
 
+def test_bike_ride_counts_by_month_can_come_from_the_daily_table(compiler):
+    sql = sql_of(
+        compiler,
+        model="bike_rides_daily",
+        metrics=["bike_ride_count", "ebike_share"],
+        group_by=["calendar.month"],
+        filters=[{"field": "calendar.month", "op": "in", "values": ["2025-10-01", "2026-10-01"]}],
+    )
+    assert "FROM gold.agg_bike_rides_daily t0" in sql
+    assert "SUM(t0.rides)" in sql
+    assert "duration_minutes" not in sql
+    assert "t0.file_month IN (DATE '2025-10-01', DATE '2026-10-01')" in sql
+
+
 def test_metric_from_the_wrong_model_is_an_error(compiler):
     with pytest.raises(CompileError, match="cannot be computed"):
         compiler.compile(Plan(model="collisions", metrics=["request_count"]), JUNE)

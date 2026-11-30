@@ -7,6 +7,7 @@ metrics:
     additivity: additive
     synonyms: [bike trips, bike rides, Citi Bike usage]
     sources:
+      - {model: bike_rides_daily, expression: sum(rides)}
       - {model: bike_trips, expression: count(*), filters: [normal_length]}
 
   - id: avg_bike_ride_minutes
@@ -18,6 +19,7 @@ metrics:
     synonyms: [ride duration]
     bounds: [1, 240]
     sources:
+      - {model: bike_rides_daily, expression: "sum(duration_minutes_sum) / nullif(sum(rides), 0)"}
       - {model: bike_trips, expression: avg(duration_minutes), filters: [normal_length]}
 
   - id: ebike_share
@@ -29,6 +31,7 @@ metrics:
     synonyms: [electric bike share]
     bounds: [0, 1]
     sources:
+      - {model: bike_rides_daily, expression: "sum(case when bike_type = 'electric_bike' then rides else 0 end) * 1.0 / nullif(sum(rides), 0)"}
       - {model: bike_trips, expression: "avg(case when bike_type = 'electric_bike' then 1.0 else 0.0 end)", filters: [normal_length]}
 
   - id: request_count

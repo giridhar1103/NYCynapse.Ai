@@ -31,6 +31,28 @@ models:
       - {name: normal_length, sql: "duration_minutes between 1 and 240", default: true,
          description: "Leave out rides under a minute or over four hours, mostly docking errors."}
 
+  - name: bike_rides_daily
+    table: gold.agg_bike_rides_daily
+    workspace: bike
+    label: Citi Bike rides per day (by start neighborhood, bike and rider type)
+    grain: one row per start date per start neighborhood per bike type per rider type
+    coverage: [bike_trips]
+    synonyms: [daily bike rides, bike ride counts]
+    time:
+      - {name: start, instant: "timezone('America/New_York', start_date::timestamp)", local_date: start_date, default: true}
+    partition: {column: file_month, granularity: month, time_dimension: start}
+    entities:
+      - {name: start_neighborhood, column: start_nta_code}
+      - {name: start_borough, column: start_boro_code}
+      - {name: start_date, column: start_date}
+    dimensions:
+      - {name: bike_type, column: bike_type, values: enumerate, synonyms: [e-bike, electric, classic]}
+      - {name: rider_type, column: rider_type, values: enumerate, synonyms: [member, casual, subscriber]}
+    measures:
+      - {name: rides, expr: rides, agg: sum}
+      - {name: duration_minutes_sum, expr: duration_minutes_sum, agg: sum}
+      - {name: round_trips, expr: round_trips, agg: sum}
+
   - name: bike_station_status
     table: gold.fct_bike_station_status
     workspace: bike

@@ -10,6 +10,48 @@
    "description": "",
    "meta": {}
   },
+  "agg_bike_rides_daily": {
+   "columns": {
+    "bike_type": {
+     "description": "",
+     "type": "VARCHAR"
+    },
+    "duration_minutes_sum": {
+     "description": "",
+     "type": "DOUBLE"
+    },
+    "file_month": {
+     "description": "",
+     "type": "DATE"
+    },
+    "rider_type": {
+     "description": "",
+     "type": "VARCHAR"
+    },
+    "rides": {
+     "description": "",
+     "type": "BIGINT"
+    },
+    "round_trips": {
+     "description": "",
+     "type": "BIGINT"
+    },
+    "start_boro_code": {
+     "description": "",
+     "type": "TINYINT"
+    },
+    "start_date": {
+     "description": "",
+     "type": "DATE"
+    },
+    "start_nta_code": {
+     "description": "",
+     "type": "VARCHAR"
+    }
+   },
+   "description": "",
+   "meta": {}
+  },
   "agg_trip_times_zone_pair": {
    "columns": {
     "day_type": {

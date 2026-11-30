@@ -90,6 +90,12 @@ relationships:
   - {id: bike_weather, left: bike_trips, right: weather_hourly, kind: temporal,
      condition: "{right}.boro_code = {left}.start_boro_code and {right}.hour_start = date_trunc('hour', {left}.started_at)",
      description: Weather in the start borough during the hour the ride started.}
+  - {id: bike_daily_neighborhood, left: bike_rides_daily, right: neighborhoods, kind: many_to_one, role: start,
+     condition: "{left}.start_nta_code = {right}.nta_code", description: Neighborhood the rides started in.}
+  - {id: bike_daily_borough, left: bike_rides_daily, right: boroughs, kind: many_to_one, role: start,
+     condition: "{left}.start_boro_code = {right}.boro_code", description: Borough the rides started in.}
+  - {id: bike_daily_date, left: bike_rides_daily, right: calendar, kind: many_to_one,
+     condition: "{left}.start_date = {right}.date", description: Calendar day the rides started.}
   - {id: bike_status_station, left: bike_station_status, right: bike_stations, kind: many_to_one,
      condition: "{left}.station_id = {right}.station_id", description: Station the status belongs to.}
   - {id: bike_station_neighborhood, left: bike_stations, right: neighborhoods, kind: many_to_one,
