@@ -3977,6 +3977,21 @@ def test_step_free_trip_says_which_elevator_left_the_subway_out(monkeypatch):
     assert "EL513" in res.summary and "at the time of the trip: elevator" in res.summary
 
 
+def test_an_address_in_a_far_town_is_not_placed_on_a_street_here(monkeypatch):
+    from nycynapse.tools import placenames as P
+
+    brooklyn = {"name": "1901 Atlantic Avenue", "lat": 40.6772, "lon": -73.9214}
+    monkeypatch.setattr(P, "_locate_here", lambda text: dict(brooklyn))
+    towns = {"Hoboken, NJ": {"name": "Hoboken", "lat": 40.744, "lon": -74.032}}
+    monkeypatch.setattr(P, "_osm", lambda q: towns.get(q))
+    assert P.locate("1901 Atlantic Avenue, Atlantic City, NJ") is None
+    assert P.locate("1901 Atlantic Avenue, Brooklyn, NY") == brooklyn
+    assert P.locate("1901 Atlantic Avenue") == brooklyn
+    near = {"name": "Hoboken Terminal", "lat": 40.735, "lon": -74.028}
+    monkeypatch.setattr(P, "_locate_here", lambda text: dict(near))
+    assert P.locate("1 Hudson Pl, Hoboken, NJ") == near
+
+
 def test_a_fare_from_a_handful_of_rides_falls_back_to_all_hours():
     from nycynapse.tools.trips import _usual_fare as _fare
 

@@ -665,7 +665,30 @@ _PLACE_WORDS = {
 }
 
 
+_CITY_STATE = re.compile(
+    r",\s*([a-z][a-z .'-]{2,40}?),\s*(nj|ny|ct|pa|new jersey|new york|connecticut|pennsylvania)"
+    r"\.?(?:\s+\d{5})?\s*$",
+    re.I,
+)
+_CITY_ITSELF = {"new york", "new york city", "nyc", "manhattan", "brooklyn", "queens", "bronx",
+                "the bronx", "staten island"}  # fmt: skip
+
+
 def locate(text: str) -> dict | None:
+    """A place in a town written out ("1901 Atlantic Ave, Atlantic City, NJ") must be in or by
+    that town. The search only looks inside the region, so a town far outside it would
+    otherwise come back as a street of the same name here (Atlantic Ave in Brooklyn)."""
+    hit = _locate_here(text)
+    m = _CITY_STATE.search((text or "").strip()[:120])
+    if not hit or not m or m[1].strip().lower() in _CITY_ITSELF:
+        return hit
+    town = _osm(f"{m[1].strip()}, {m[2]}")
+    if not town or T._metres(hit, town) > 15000:
+        return None
+    return hit
+
+
+def _locate_here(text: str) -> dict | None:
     """A trip end from what the reader wrote: coordinates, a hub, an NYC address or landmark,
     or a place nearby (Hoboken, Newark Airport). None when it cannot be placed in the region.
     "Church Av station on the F" is that line's station; "Wave Hill, 4900 Independence Ave"
