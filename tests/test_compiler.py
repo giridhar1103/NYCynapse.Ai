@@ -155,6 +155,27 @@ def test_place_becomes_code_list(compiler):
     assert "t0.pickup_zone_id IN (132)" in sql
 
 
+def test_months_picked_from_the_calendar_also_pick_the_partitions(compiler):
+    wide = Window(datetime(2025, 10, 1), datetime(2026, 11, 1), "October 2025 to October 2026")
+    sql = sql_of(
+        compiler,
+        window=wide,
+        model="bike_trips",
+        metrics=["bike_ride_count"],
+        group_by=["calendar.month"],
+        filters=[
+            {
+                "field": "calendar.month",
+                "op": "in",
+                "values": ["2025-10-01", "2025-11-01", "2026-10-01"],
+            }
+        ],
+    )
+    assert "t0.file_month IN (DATE '2025-10-01', DATE '2025-11-01', DATE '2026-10-01')" in sql
+    plain = sql_of(compiler, model="bike_trips", metrics=["bike_ride_count"])
+    assert "file_month" not in plain
+
+
 def test_metric_from_the_wrong_model_is_an_error(compiler):
     with pytest.raises(CompileError, match="cannot be computed"):
         compiler.compile(Plan(model="collisions", metrics=["request_count"]), JUNE)
