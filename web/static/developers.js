@@ -3,7 +3,7 @@
 (() => {
   const { el, get } = NY;
   NY.header("developers");
-  const SAMPLE = "https://api.giriworks.com/nycynapse/mcp/YOUR-TOKEN";
+  const SAMPLE = "https://giriworks.com/nycynapse/mcp/YOUR-TOKEN";
   const input = document.getElementById("addr"), note = document.getElementById("addr-note");
   const json = (o) => JSON.stringify(o, null, 2);
   const APPS = [
@@ -29,7 +29,8 @@
       ["Any client that takes a remote server address (streamable HTTP, no authentication):", u],
       ["A client that only starts local programs:", json({ mcpServers: { nycynapse: { command: "npx", args: ["-y", "mcp-remote", u] } } })]]],
   ];
-  const valid = (v) => /^https:\/\/api\.giriworks\.com\/nycynapse\/mcp\/[A-Za-z0-9_-]{8,}$/.test(v);
+  // Addresses given out before December 2026 name the api host; both reach the same server.
+  const valid = (v) => /^https:\/\/(api\.)?giriworks\.com\/nycynapse\/mcp\/[A-Za-z0-9_-]{8,}$/.test(v);
   let current = 0;
 
   function snippet(text) {
@@ -59,7 +60,7 @@
   input.addEventListener("input", () => {
     const v = input.value.trim();
     note.textContent = !v || valid(v) ? (v ? "Filled in below. It stays on this page and is not sent or saved." : "Paste it to fill in the steps below. It stays on this page and is not sent or saved.")
-      : "That does not look like a NYCynapse address. It starts with https://api.giriworks.com/nycynapse/mcp/";
+      : "That does not look like a NYCynapse address. It starts with https://giriworks.com/nycynapse/mcp/";
     note.classList.toggle("warn", !!v && !valid(v));
     show(current);
   });

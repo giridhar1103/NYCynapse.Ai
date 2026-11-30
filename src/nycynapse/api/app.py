@@ -14,7 +14,7 @@ from pathlib import Path
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .. import lake
@@ -303,6 +303,18 @@ app.include_router(chat.router)
 pulse.setup(lambda: answerer().ctx.lake)
 app.include_router(pulse.router)
 
+# The public address of the pages. The server's own host answers the site's Cloudflare function
+# (which marks its requests with the CF-Worker header); a reader who opens a page on that host
+# directly is sent to the public address.
+SITE = os.environ.get("NYCYNAPSE_SITE", "https://giriworks.com/nycynapse").rstrip("/")
+OWN_HOST = os.environ.get("NYCYNAPSE_OWN_HOST", "api.giriworks.com").lower()
+
+
+def on_own_host(request: Request) -> bool:
+    host = request.headers.get("host", "").lower()
+    return host == OWN_HOST and not request.headers.get("cf-worker")
+
+
 # Only this site's own scripts, styles and data, plus the bot check and the map tiles.
 CSP = (
     "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com "
@@ -310,7 +322,7 @@ CSP = (
     "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org "
     "https://mesonet.agron.iastate.edu; "
     "font-src 'self' data: https://tiles.openfreemap.org; "
-    "connect-src 'self' https://api.giriworks.com https://tiles.openfreemap.org "
+    "connect-src 'self' https://tiles.openfreemap.org "
     "https://mesonet.agron.iastate.edu "
     "https://cloudflareinsights.com; "
     "worker-src 'self' blob:; "
@@ -359,9 +371,12 @@ if WEB.exists():
         return FileResponse(WEB / "manifest.webmanifest", media_type="application/manifest+json")
 
     @app.get("/{page:path}")
-    def page(page: str):
+    def page(page: str, request: Request):
         if page.startswith("api/"):
             raise HTTPException(404, "Not found")
+        if on_own_host(request):
+            query = f"?{request.url.query}" if request.url.query else ""
+            return RedirectResponse(f"{SITE}/{page}{query}", 308)
         name = page.strip("/").split("/")[0] or "index"
         target = WEB / f"{name}.html"
         if not target.exists() or not Path(target).resolve().is_relative_to(WEB.resolve()):

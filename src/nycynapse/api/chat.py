@@ -201,7 +201,7 @@ def config():
         "idle_minutes": IDLE_MINUTES,
         "capacity": gate.stats(),
         "connect_base": os.environ.get(
-            "NYCYNAPSE_CONNECT_BASE", "https://api.giriworks.com/nycynapse"
+            "NYCYNAPSE_CONNECT_BASE", "https://giriworks.com/nycynapse"
         ).rstrip("/"),
     }
 

@@ -5335,3 +5335,29 @@ def test_a_draft_that_names_a_place_only_by_its_address_is_sent_back():
     assert not flagged("- Raku: closes at 9:30 PM")
     assert not flagged("- 34 St-Herald Sq: 2.53 million")
     assert not flagged("- 125 St: walk to the M60")
+
+
+def test_a_page_opened_on_the_server_host_goes_to_the_public_address():
+    from starlette.requests import Request
+
+    from nycynapse.connect import app as C
+
+    def req(path, host, worker=None, method="GET", query=b""):
+        headers = [(b"host", host.encode())] + ([(b"cf-worker", worker.encode())] if worker else [])
+        scope = {
+            "type": "http",
+            "method": method,
+            "path": path,
+            "query_string": query,
+            "headers": headers,
+        }
+        return Request(scope)
+
+    to = C._to_site(req("/connect/status/abc", "api.giriworks.com", query=b"x=1"))
+    assert to.status_code == 308
+    assert to.headers["location"] == "https://giriworks.com/nycynapse/connect/status/abc?x=1"
+    assert C._to_site(req("/connect", "api.giriworks.com", "giriworkshost.pages.dev")) is None
+    assert C._to_site(req("/connect", "api.giriworks.com", method="POST")) is None
+    assert C._to_site(req("/connect", "127.0.0.1:8034")) is None
+    assert C.PUBLIC == "https://giriworks.com"
+    assert C.connector("tok123456") == "https://giriworks.com/nycynapse/mcp/tok123456"

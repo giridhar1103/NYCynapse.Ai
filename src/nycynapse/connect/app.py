@@ -35,11 +35,14 @@ from .store import Access
 log = logging.getLogger(__name__)
 NY = ZoneInfo("America/New_York")
 PREFIX = os.environ.get("NYCYNAPSE_PUBLIC_PREFIX", "/nycynapse").rstrip("/")
-PUBLIC = os.environ.get("NYCYNAPSE_PUBLIC_BASE", "https://api.giriworks.com").rstrip("/")
+PUBLIC = os.environ.get("NYCYNAPSE_PUBLIC_BASE", "https://giriworks.com").rstrip("/")
 HOSTS = [
     h.strip()
-    for h in os.environ.get("NYCYNAPSE_MCP_HOSTS", "api.giriworks.com,127.0.0.1:8034").split(",")
+    for h in os.environ.get(
+        "NYCYNAPSE_MCP_HOSTS", "api.giriworks.com,giriworks.com,127.0.0.1:8034"
+    ).split(",")
 ]
+OWN_HOST = os.environ.get("NYCYNAPSE_OWN_HOST", "api.giriworks.com").lower()
 ADMIN_HASH = os.environ.get("NYCYNAPSE_ADMIN_HASH", "")
 SESSION_KEY = os.environ.get("NYCYNAPSE_SESSION_KEY", "") or secrets.token_hex(32)
 SESSION_S = 12 * 3600
@@ -65,6 +68,16 @@ gate, mcp_inner = build(access, HOSTS)
 def _client(request: Request) -> str:
     ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "?")
     return hashlib.sha256(f"connect:{ip}".encode()).hexdigest()[:16]
+
+
+def _to_site(request: Request) -> Response | None:
+    """A reader who opens a public page on the server's own host goes to the public address. The
+    site's Cloudflare function marks its requests with the CF-Worker header."""
+    host = request.headers.get("host", "").lower()
+    if request.method != "GET" or host != OWN_HOST or request.headers.get("cf-worker"):
+        return None
+    query = f"?{request.url.query}" if request.url.query else ""
+    return RedirectResponse(f"{PUBLIC}{PREFIX}{request.url.path}{query}", 308)
 
 
 def _when(t) -> str:
@@ -156,6 +169,8 @@ TOOLS_TEXT = (
 
 
 async def ask_page(request: Request):
+    if (to := _to_site(request)) is not None:
+        return to
     if request.method == "GET":
         return page("Connect to NYCynapse", _ask_form())
     form = await request.form()
@@ -215,6 +230,8 @@ def _ask_form(error: str = "", name: str = "", email: str = "", purpose: str = "
 
 
 async def status_page(request: Request):
+    if (to := _to_site(request)) is not None:
+        return to
     key = request.path_params["key"]
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,40}", key):
         return page("Not found", "<h1>Not found.</h1>", 404)

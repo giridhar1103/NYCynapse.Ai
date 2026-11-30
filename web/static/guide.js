@@ -191,7 +191,7 @@ class Guide {
     return wrap;
   }
 
-  async connectBase() { return (await this.config).connect_base || "https://api.giriworks.com/nycynapse"; }
+  async connectBase() { return (await this.config).connect_base || "https://giriworks.com/nycynapse"; }
 
   async startAlerts() {
     if ((await Notification.requestPermission()) !== "granted") throw new Error("Notifications are blocked for this site.");
