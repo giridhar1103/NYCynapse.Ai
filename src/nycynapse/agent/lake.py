@@ -322,6 +322,24 @@ def _heat_note(sql: str | None) -> str:
     return ""
 
 
+_COMPARE = re.compile(r"usual|normal|typical|compar|than|\bvs\b|versus|before|change", re.I)
+
+
+def _stretch_note(sql: str | None, columns: list[str], question: str) -> str:
+    """How to find the stretch behind a road's change: a road's speed averages its sensor links,
+    and one closed or slowed link can make the whole road look slow while the rest run as usual."""
+    if not sql or "fct_traffic_speed" not in sql or not _COMPARE.search(question):
+        return ""
+    if any(re.search(r"link", str(c), re.I) for c in columns):
+        return ""
+    return (
+        "These speeds average the road's sensor stretches, and one slowed or closed stretch can "
+        "move the whole road. If the change is large, ask again for each stretch's (link_name) "
+        "average speed in both periods with the same dates, then say which stretches changed and "
+        "which ran as usual"
+    )
+
+
 def _nta_note(sql: str | None, names: list[str]) -> str:
     """Which neighborhoods a count leaves out when it picks one by name and others share the
     word ("Williamsburg" is not South or East Williamsburg); the answer otherwise says the area."""
@@ -438,6 +456,9 @@ def ask_lake(
     heat = _heat_note(state.get("sql"))
     if heat:
         notes.append(heat)
+    stretch = _stretch_note(state.get("sql"), columns, question)
+    if stretch:
+        notes.append(stretch)
     ntas = [p["name"] for p in lake.places().values() if p["kind"] == "nta"]
     nta = _nta_note(state.get("sql"), ntas)
     if nta:

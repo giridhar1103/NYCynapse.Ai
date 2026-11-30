@@ -5214,6 +5214,17 @@ def test_a_heat_count_without_hot_water_only_complaints_is_not_called_heat_and_h
     assert _heat_note(None) == ""
 
 
+def test_a_road_speed_comparison_without_stretches_asks_for_them():
+    from nycynapse.agent.lake import _stretch_note
+
+    sql = "SELECT observed_date, avg(speed_mph) FROM gold.fct_traffic_speed GROUP BY 1"
+    q = "how bad was traffic on the bqe last week compared to usual"
+    assert "each stretch's (link_name)" in _stretch_note(sql, ["observed_date", "avg_speed"], q)
+    assert _stretch_note(sql, ["link_name", "period", "avg_speed"], q) == ""
+    assert _stretch_note(sql, ["observed_date", "avg_speed"], "bqe speed yesterday") == ""
+    assert _stretch_note("SELECT 1", ["x"], q) == ""
+
+
 def test_a_count_for_one_neighborhood_says_which_like_named_ones_it_leaves_out():
     from nycynapse.agent.lake import _nta_note
 
