@@ -3977,6 +3977,22 @@ def test_step_free_trip_says_which_elevator_left_the_subway_out(monkeypatch):
     assert "EL513" in res.summary and "at the time of the trip: elevator" in res.summary
 
 
+def test_a_fare_from_a_handful_of_rides_falls_back_to_all_hours():
+    from nycynapse.tools.trips import _usual_fare as _fare
+
+    # ride_kind, hour, trips, p25, median, p75, fare
+    rows = [
+        ("app", 23, 23, 25, 33, 40, 97),
+        ("app", 22, 49, 25, 31, 40, 65),
+        ("app", 8, 60, 30, 40, 50, 45),
+        ("taxi", 23, 40, 20, 25, 30, 41),
+    ]
+    at = [r for r in rows if r[1] == 23]
+    assert _fare(rows, at, "app") == 65
+    assert _fare(rows, at, "taxi") == 41
+    assert _fare(rows[:1], rows[:1], "app") is None
+
+
 def test_a_drive_says_the_card_shows_tomtom_when_past_trips_took_longer(monkeypatch):
     from nycynapse.tools import trips
 

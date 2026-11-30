@@ -1287,6 +1287,28 @@ def _taxi_out_of_city(a: dict, b: dict) -> str | None:
     )
 
 
+MIN_FARE_TRIPS = 30
+
+
+def _usual_fare(rows: list, at: list, kind: str) -> float | None:
+    """The usual fare of one kind of ride: the hour's median when enough rides back it, else
+    the median over every hour weighted by rides. Fifteen rides from Yankee Stadium after
+    summer night games are surge prices, not what a ride there usually costs."""
+    here = [r for r in at if r[0] == kind]
+    if here and here[0][2] >= MIN_FARE_TRIPS:
+        return here[0][6]
+    pool = sorted((r[6], r[2]) for r in rows if r[0] == kind and r[6] is not None)
+    total = sum(n for _, n in pool)
+    if total < MIN_FARE_TRIPS:
+        return None
+    seen = 0
+    for fare, n in pool:
+        seen += n
+        if seen * 2 >= total:
+            return fare
+    return None
+
+
 def drive(a: dict, b: dict, when: datetime) -> dict | None:
     za, zb = zone_of(a["lat"], a["lon"]), zone_of(b["lat"], b["lon"])
     if not za or not zb or za[0] == zb[0]:
@@ -1320,7 +1342,7 @@ def drive(a: dict, b: dict, when: datetime) -> dict | None:
     # Trip time from all rides at that hour, weighted by how many there were.
     n = sum(r[2] for r in at)
     minutes = tuple(round(sum(r[k] * r[2] for r in at) / n) for k in (3, 4, 5))
-    fares = {r[0]: r[6] for r in at}
+    fares = {k: _usual_fare(rows, at, k) for k in {r[0] for r in rows}}
     by_hour: dict[int, list] = {}
     for r in rows:
         by_hour.setdefault(r[1], []).append(r)
