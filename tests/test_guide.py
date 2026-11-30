@@ -3391,6 +3391,17 @@ def test_subway_alerts_count_only_in_the_direction_of_the_ride(monkeypatch):
     assert T._line_changes(unknown, when)
 
 
+def test_no_planned_work_ahead_is_said_with_its_window(monkeypatch):
+    from nycynapse.tools import live
+
+    monkeypatch.setattr(live, "get_json", lambda *a, **k: {"entity": []})
+    week = live.subway_alerts("M", 7)
+    text = week.summary if hasattr(week, "summary") else str(week)
+    assert "No planned changes for the M are posted yet for the next 7 days (through" in text
+    now = live.subway_alerts("M")
+    assert "No planned changes" not in (now.summary if hasattr(now, "summary") else str(now))
+
+
 def test_stop_names_in_an_alert():
     from nycynapse.tools import trips as T
 

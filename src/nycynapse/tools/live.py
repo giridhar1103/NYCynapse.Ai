@@ -1083,7 +1083,14 @@ def subway_alerts(line: str | None = None, days: int = 0) -> ToolResult:
             )
             + (f"\n- and {len(soon) - 12} more planned changes" if days and len(soon) > 12 else "")
             if soon
-            else ""
+            else (
+                "\nNo planned changes"
+                + (f" for the {bus or line.upper()}" if line else "")
+                + f" are posted yet for the next {ahead} (through "
+                f"{datetime.fromtimestamp(now + window, NY):%A %B %-d}); say so plainly."
+                if days
+                else ""
+            )
         )
         + "\nThis is the complete list. Each alert holds only during the hours shown; say when it "
         "ends if that is soon."
