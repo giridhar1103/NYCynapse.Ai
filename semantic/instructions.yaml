@@ -69,6 +69,13 @@ instructions:
     text: >
       Weather is one reading point per borough. For a citywide figure average across boroughs,
       never add the five boroughs together.
+  - id: road_stretches
+    applies_to: [traffic]
+    text: >
+      A road's speed is an average over its monitored stretches (link_name), and one slowed or
+      closed stretch can move the whole road. When comparing a road's speed between periods, also
+      return each stretch's speed in both periods (group by link_name and period), so the answer
+      can say which stretch changed.
   - id: taxi_tips
     applies_to: [rideshare_taxi]
     text: >
