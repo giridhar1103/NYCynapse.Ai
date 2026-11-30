@@ -322,6 +322,27 @@ def _heat_note(sql: str | None) -> str:
     return ""
 
 
+def _nta_note(sql: str | None, names: list[str]) -> str:
+    """Which neighborhoods a count leaves out when it picks one by name and others share the
+    word ("Williamsburg" is not South or East Williamsburg); the answer otherwise says the area."""
+    if not sql:
+        return ""
+    picked = re.findall(r"nta_name\s*=\s*'((?:[^']|'')+)'", sql, re.I)
+    out = []
+    for p in picked:
+        p = p.replace("''", "'")
+        word = re.compile(rf"(?<![\w-]){re.escape(p)}(?![\w-])", re.I)
+        near = sorted(n for n in names if n.lower() != p.lower() and word.search(n))
+        near = [n for n in near if f"'{n.replace(chr(39), chr(39) * 2)}'" not in sql]
+        if near:
+            are = "is a separate neighborhood" if len(near) == 1 else "are separate neighborhoods"
+            out.append(
+                f"This counts the city's {p} neighborhood only; {', '.join(near)} "
+                f"{are} not in it. Say so in a short clause"
+            )
+    return "; ".join(out)
+
+
 _BIKE_HARM = re.compile(r"\b(cyclists?|bikes?|bicycl\w*|biking|e-?bikes?|bikers?)\b", re.I)
 _HARM = re.compile(r"crash|collision|injur|hurt|kill|death|died|dead|fatal|hit\b", re.I)
 
@@ -417,6 +438,10 @@ def ask_lake(
     heat = _heat_note(state.get("sql"))
     if heat:
         notes.append(heat)
+    ntas = [p["name"] for p in lake.places().values() if p["kind"] == "nta"]
+    nta = _nta_note(state.get("sql"), ntas)
+    if nta:
+        notes.append(nta)
     summary = (
         f"Lake answer to {question!r}"
         + (f" for {window.label}" if window else "")

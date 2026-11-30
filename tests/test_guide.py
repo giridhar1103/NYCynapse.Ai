@@ -5185,6 +5185,25 @@ def test_a_heat_count_without_hot_water_only_complaints_is_not_called_heat_and_h
     assert _heat_note(None) == ""
 
 
+def test_a_count_for_one_neighborhood_says_which_like_named_ones_it_leaves_out():
+    from nycynapse.agent.lake import _nta_note
+
+    names = [
+        "Greenpoint",
+        "Williamsburg",
+        "South Williamsburg",
+        "East Williamsburg",
+        "Harlem (North)",
+    ]
+    sql = "SELECT count(*) FROM t0 JOIN t1 ON 1=1 WHERE t1.nta_name = 'Williamsburg'"
+    note = _nta_note(sql, names)
+    assert "East Williamsburg, South Williamsburg are separate neighborhoods" in note
+    both = sql + " OR t1.nta_name = 'South Williamsburg' OR t1.nta_name = 'East Williamsburg'"
+    assert _nta_note(both, names) == ""
+    assert _nta_note("SELECT 1 WHERE t1.nta_name = 'Greenpoint'", names) == ""
+    assert _nta_note(None, names) == ""
+
+
 def test_the_path_fare_is_left_out_once_the_january_increase_may_have_come():
     from datetime import date
     from unittest import mock
