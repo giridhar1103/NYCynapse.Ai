@@ -14,6 +14,13 @@ instructions:
     text: >
       These tables are split by file_month. When the question covers whole months, add the
       matching file_month condition too.
+  - id: separate_months
+    applies_to: [rideshare_trips, taxi_trips, bike_trips]
+    text: >
+      To compare months that are apart, such as this November with last November, filter one
+      time range per period joined with OR, and file_month IN the first day of each month
+      (DATE '2025-11-01'). One range from the first period to the last reads every month in
+      between; on Citi Bike rides that took over a minute.
   - id: prefer_aggregate
     applies_to: [rideshare_taxi]
     text: >
