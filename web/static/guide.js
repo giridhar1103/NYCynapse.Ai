@@ -894,6 +894,10 @@ function insideName(text, start, end) {
   const before = text[start - 1] || " ", after = text[end] || " ";
   if (/[\w'’]/.test(before) || /[\w'’]/.test(after)) return true;
   if (/[–—/]/.test(before) && /\w/.test(text[start - 2] || "")) return true;
+  // A borough joined on by a hyphen names a crossing, not a neighborhood: "Queens-Midtown",
+  // "Brooklyn-Battery", "Brooklyn-Queens".
+  if (/(?:Queens|Brooklyn|Bronx|Manhattan)-$/.test(text.slice(Math.max(0, start - 10), start))) return true;
+  if (/^-(?:Queens|Brooklyn|Bronx|Manhattan|Battery|Midtown)\b/.test(text.slice(end, end + 12))) return true;
   return LONGER.test(text.slice(end, end + 20));
 }
 
