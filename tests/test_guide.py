@@ -5226,6 +5226,17 @@ def test_tomorrow_asked_in_the_small_hours_is_later_today():
     assert _small_hours("grand central to the met at 10am", datetime(2026, 11, 30, 2, 21)) == ""
 
 
+def test_an_event_at_a_time_with_no_day_gets_its_date_looked_up():
+    from nycynapse.agent.core import _event_day
+
+    q = "coming from hoboken for a nets game at barclays at 7:30, how do i get there and back after"
+    assert "find its next date with web_search" in _event_day(q)
+    assert _event_day("nets game tonight at 7:30, hoboken to barclays") == ""
+    assert _event_day("knicks game on dec 3 at 7pm from penn") == ""
+    assert _event_day("hoboken to barclays at 7:30") == ""
+    assert _event_day("best show to see on broadway") == ""
+
+
 def test_a_road_speed_comparison_without_stretches_asks_for_them():
     from nycynapse.agent.lake import _stretch_note
 

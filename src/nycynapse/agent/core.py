@@ -300,6 +300,33 @@ def _small_hours(question: str, now: datetime | None = None) -> str:
     )
 
 
+_EVENT = re.compile(
+    r"\b(?:game|match|concert|show|gig|play|musical|recital|opera|ballet|fight|comedy set)\b",
+    re.I,
+)
+_A_DAY = re.compile(
+    r"\b(?:today|tonight|tomorrow|weekend|week|(?:mon|tues|wednes|thurs|fri|satur|sun)day|"
+    r"jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\b|\b\d{1,2}/\d{1,2}\b",
+    re.I,
+)
+
+
+def _event_day(question: str) -> str:
+    """ "a nets game at barclays at 7:30" names an event and a time but no day. Planning for
+    tonight is a guess when there may be no game tonight."""
+    if not _EVENT.search(question) or not _AT_ANY.search(question) or _A_DAY.search(question):
+        return ""
+    return (
+        " The reader names an event and a time but no day: find its next date with web_search "
+        "(the venue's or team's schedule) and plan for that day, saying it in a short clause. "
+        "If you cannot find it, plan for tonight and say you took it as tonight"
+    )
+
+
+_AT_ANY = re.compile(r"\b(?:at|around|by)\s+\d{1,2}(?::\d\d)?\b|\b\d{1,2}(?::\d\d)?\s*(?:am|pm)\b",
+                     re.I)  # fmt: skip
+
+
 @dataclass
 class Turn:
     question: str
@@ -414,8 +441,9 @@ class Agent:
         t = Turn(question=question, history=history, emit=emit, where=where, places=places)
         t.urgent = urgent.number(question)
         system = load_prompt("agent")
+        day = _small_hours(question) + _event_day(question)
         static = (
-            f"Now: {now_as_of()} (New York).{_small_hours(question)}\n\nTools:\n"
+            f"Now: {now_as_of()} (New York).{day}\n\nTools:\n"
             f"{self._tool_text()}\n\n"
             f"What the lake covers (first to latest data):\n{self._coverage_text()}"
         )
