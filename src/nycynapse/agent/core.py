@@ -288,6 +288,18 @@ BUSY = (
 )
 
 
+def _small_hours(question: str, now: datetime | None = None) -> str:
+    """Before 5 AM "tomorrow" is usually the coming day after sleep, which is already today:
+    at 2 AM Monday "tomorrow at 10am" means Monday, not Tuesday."""
+    now = now or datetime.now(ZoneInfo("America/New_York"))
+    if now.hour >= 5 or not re.search(r"\btomorrow\b", question, re.I):
+        return ""
+    return (
+        f" It is the small hours, so take the reader's tomorrow as later today ({now:%A %B %-d}) "
+        "and say that day in a short clause"
+    )
+
+
 @dataclass
 class Turn:
     question: str
@@ -403,7 +415,8 @@ class Agent:
         t.urgent = urgent.number(question)
         system = load_prompt("agent")
         static = (
-            f"Now: {now_as_of()} (New York).\n\nTools:\n{self._tool_text()}\n\n"
+            f"Now: {now_as_of()} (New York).{_small_hours(question)}\n\nTools:\n"
+            f"{self._tool_text()}\n\n"
             f"What the lake covers (first to latest data):\n{self._coverage_text()}"
         )
         force = False

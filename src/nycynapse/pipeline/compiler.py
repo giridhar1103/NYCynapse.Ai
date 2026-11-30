@@ -453,13 +453,25 @@ class Compiler:
             return []
         if plan.time_dimension and plan.time_dimension != part.time_dimension:
             return []
+        try:
+            t = self._time(m, plan)
+            day_col = t.local_date if t.name == part.time_dimension else None
+        except CompileError:
+            day_col = None
         months: set[str] = set()
         for f in plan.filters:
             model, _, dim = _split(f.field)
-            if model != "calendar" or dim != "month" or f.op not in ("=", "in"):
+            if f.op not in ("=", "in"):
+                continue
+            if model == "calendar" and dim == "month":
+                shape = r"\d{4}-\d{2}(?:-\d{2})?"
+            elif model == m.name and day_col and self._dim_sql(m, dim) == day_col:
+                # Days picked by date ("Thanksgiving this year and last") read their months only.
+                shape = r"\d{4}-\d{2}-\d{2}"
+            else:
                 continue
             for v in f.values:
-                if not re.fullmatch(r"\d{4}-\d{2}(?:-\d{2})?", str(v)):
+                if not re.fullmatch(shape, str(v)):
                     return []
                 months.add(str(v)[:7] + "-01")
         if not months:

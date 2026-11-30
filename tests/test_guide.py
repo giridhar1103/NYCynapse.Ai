@@ -5214,6 +5214,18 @@ def test_a_heat_count_without_hot_water_only_complaints_is_not_called_heat_and_h
     assert _heat_note(None) == ""
 
 
+def test_tomorrow_asked_in_the_small_hours_is_later_today():
+    from datetime import datetime
+
+    from nycynapse.agent.core import _small_hours
+
+    q = "grand central to the met tomorrow at 10am with a stroller"
+    note = _small_hours(q, datetime(2026, 11, 30, 2, 21))
+    assert "later today (Monday November 30)" in note
+    assert _small_hours(q, datetime(2026, 11, 29, 23, 50)) == ""
+    assert _small_hours("grand central to the met at 10am", datetime(2026, 11, 30, 2, 21)) == ""
+
+
 def test_a_road_speed_comparison_without_stretches_asks_for_them():
     from nycynapse.agent.lake import _stretch_note
 

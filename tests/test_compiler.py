@@ -176,6 +176,21 @@ def test_months_picked_from_the_calendar_also_pick_the_partitions(compiler):
     assert "file_month" not in plain
 
 
+def test_days_picked_by_date_also_pick_their_monthly_partitions(compiler):
+    wide = Window(datetime(2024, 11, 28), datetime(2025, 11, 28), "a year")
+    sql = sql_of(
+        compiler,
+        window=wide,
+        model="taxi_trips",
+        metrics=["trip_count"],
+        group_by=["taxi_trips.pickup_date"],
+        filters=[
+            {"field": "taxi_trips.pickup_date", "op": "in", "values": ["2024-11-28", "2025-11-27"]}
+        ],
+    )
+    assert "t0.file_month IN (DATE '2024-11-01', DATE '2025-11-01')" in sql
+
+
 def test_metric_from_the_wrong_model_is_an_error(compiler):
     with pytest.raises(CompileError, match="cannot be computed"):
         compiler.compile(Plan(model="collisions", metrics=["request_count"]), JUNE)
