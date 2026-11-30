@@ -5125,6 +5125,35 @@ def test_opening_hours_drops_a_neighborhood_named_after_the_place_without_a_comm
     assert r.ok and "Sunday, November 29: 12:00 PM to 9:30 PM" in r.summary
 
 
+def test_opening_hours_does_not_take_a_block_of_flats_for_the_venue(monkeypatch):
+    from nycynapse.tools import hours as H
+
+    asked = []
+
+    def tagged(q):
+        asked.append(q)
+        if q == "Canto West Village":
+            return {"name": "Bel Canto Condominium", "category": "building", "type": "apartments"}
+        if q == "Canto":
+            return {
+                "name": "Canto",
+                "category": "amenity",
+                "type": "restaurant",
+                "osm_type": "node",
+                "osm_id": 2,
+                "extratags": {"opening_hours": "Mo 17:00-22:00"},
+            }
+        return None
+
+    monkeypatch.setattr(H.osm, "tagged", tagged)
+    r = H.opening_hours("Canto West Village", "2026-11-30")
+    assert asked == ["Canto West Village", "Canto"]
+    assert r.ok and "Monday, November 30: 5:00 PM to 10:00 PM" in r.summary
+    monkeypatch.setattr(H.osm, "tagged", lambda q: tagged(q) if q != "Canto" else None)
+    r = H.opening_hours("Canto West Village", "2026-11-30")
+    assert not r.ok and "Condominium" not in (r.error or "")
+
+
 def test_a_crash_result_with_other_motorized_riders_says_who_they_are():
     from nycynapse.agent.lake import _rider_note
 

@@ -198,6 +198,17 @@ def _without_area(place: str) -> str | None:
     return None
 
 
+_HOMES = {"apartments", "residential", "house", "condominium", "dormitory", "terrace"}
+
+
+def _a_home(hit: dict | None) -> bool:
+    """A block of flats whose name shares a word with the venue ("Bel Canto Condominium" for
+    "Canto West Village") is not the venue, and its lack of hours says nothing about it."""
+    return (
+        bool(hit) and hit.get("category") in ("building", "landuse") and (hit.get("type") in _HOMES)
+    )
+
+
 def opening_hours(place: str, date_from: str | None = None) -> ToolResult:
     """Opening hours of a museum, zoo, garden or venue for seven days, from OpenStreetMap."""
     place = (place or "").strip()[:100]
@@ -209,10 +220,12 @@ def opening_hours(place: str, date_from: str | None = None) -> ToolResult:
         # "Vessel, Hudson Yards" finds nothing, as the area is not part of its address; the
         # name alone finds it, and the name check below still guards against a wrong match.
         hit = osm.tagged(name_only)
+    if _a_home(hit):
+        hit = None
     if not hit and "," not in place and (head := _without_area(name_only)):
         # "Ippudo East Village": the same, with no comma before the neighborhood.
         hit, name_only = osm.tagged(head), head
-    if not hit:
+    if not hit or _a_home(hit):
         return failed(f"OpenStreetMap had no match for {place!r} now; use the place's own site")
     name = hit.get("name") or ""
     if not _words(name_only) & _words(name):
