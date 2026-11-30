@@ -83,6 +83,15 @@ instructions:
       closed stretch can move the whole road. When comparing a road's speed between periods, also
       return each stretch's speed in both periods (group by link_name and period), so the answer
       can say which stretch changed.
+  - id: road_coverage
+    applies_to: [traffic]
+    text: >
+      Road speed sensors cover highways, bridges, tunnels and a few arterials. In Manhattan that
+      is the FDR Drive, West Side Highway, West St and 11th and 12th Avenues; Midtown's other
+      avenues and cross streets have no sensors. For a question about avenues or streets, return
+      the covered links that match (11th and 12th Avenues for Manhattan avenues) and say the rest
+      are not covered; for a wider read, yellow taxi trip speeds within the same zones
+      (trip distance over trip time) are the closest measure.
   - id: taxi_tips
     applies_to: [rideshare_taxi]
     text: >
