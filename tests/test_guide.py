@@ -2292,7 +2292,10 @@ def test_push_goes_to_watches_near_fresh_alerts_with_limits(app_dsn, monkeypatch
     conn.execute("DELETE FROM app.push_watch; DELETE FROM app.city_alerts WHERE id LIKE 'test:%'")
     monkeypatch.setattr(push, "_db", lambda: conn)
     monkeypatch.setenv("NYCYNAPSE_VAPID_PRIVATE", "/dev/null")
-    sub = {"endpoint": "https://push.example.com/abc", "keys": {"p256dh": "k", "auth": "a"}}
+    sub = {
+        "endpoint": "https://fcm.googleapis.com/fcm/send/abc",
+        "keys": {"p256dh": "k", "auth": "a"},
+    }
     assert push.watch(sub, 40.7580, -73.9855, 1000)
     assert not push.watch(sub, 51.5, -0.1, 1000)  # outside the city
     conn.execute(
