@@ -474,7 +474,7 @@ def test_a_turn_streams_its_events_in_order_and_frees_the_seat(monkeypatch):
 
     store = _Store()
     client, chat = _chat_client(monkeypatch, store, run)
-    r = client.get("/api/chat", params={"q": "Is the 7 train running?"})
+    r = client.post("/api/chat", json={"q": "Is the 7 train running?"})
     names = [e for e, _ in _events(r.text)]
     assert names[0] == "chat" and names[-1] == "answer"
     assert ("status", {"text": "Checking the 7"}) in _events(r.text)
@@ -498,15 +498,15 @@ def test_the_same_first_question_soon_after_is_answered_without_a_model(monkeypa
 
     client, chat = _chat_client(monkeypatch, _Store(), run)
     monkeypatch.setattr(chat, "_recent", {})
-    client.get("/api/chat", params={"q": "Is the 7 train running?"})
-    again = _events(client.get("/api/chat", params={"q": "is the 7 train running"}).text)[-1][1]
+    client.post("/api/chat", json={"q": "Is the 7 train running?"})
+    again = _events(client.post("/api/chat", json={"q": "is the 7 train running"}).text)[-1][1]
     assert calls == ["Is the 7 train running?"]
     assert again["cached"] and again["text"] == "The 7 is fine [1]."
     # a live answer goes stale after a few minutes
     k = chat._key("Is the 7 train running?")
     t, ttl, out = chat._recent[k]
     chat._recent[k] = (t - ttl - 1, ttl, out)
-    client.get("/api/chat", params={"q": "Is the 7 train running?"})
+    client.post("/api/chat", json={"q": "Is the 7 train running?"})
     assert len(calls) == 2
 
 
@@ -515,7 +515,7 @@ def test_a_turn_that_crashes_tells_the_reader_and_frees_the_seat(monkeypatch):
         raise RuntimeError("boom")
 
     client, chat = _chat_client(monkeypatch, _Store(), run)
-    last = _events(client.get("/api/chat", params={"q": "Is the 7 train running?"}).text)[-1]
+    last = _events(client.post("/api/chat", json={"q": "Is the 7 train running?"}).text)[-1]
     assert last[0] == "error" and last[1]["code"] == "failed"
     assert chat.gate.stats()["active"] == 0
 
@@ -526,7 +526,7 @@ def test_questions_are_refused_before_any_model_is_called(monkeypatch):
 
     def code(store, q="Is the 7 train running?", available=True):
         client, _ = _chat_client(monkeypatch, store, run, available)
-        return _events(client.get("/api/chat", params={"q": q}).text)[-1][1]["code"]
+        return _events(client.post("/api/chat", json={"q": q}).text)[-1][1]["code"]
 
     assert code(_Store(), q="hi") == "length"
     assert code(_Store(asked=10_000)) == "rate"
@@ -2334,7 +2334,7 @@ def test_running_answers_count_against_the_daily_budget(monkeypatch):
     client, chat = _chat_client(monkeypatch, store, run)
     monkeypatch.setattr(chat, "DAILY_USD", 10.0)
     chat.gate._active = 1  # one answer already running
-    last = _events(client.get("/api/chat", params={"q": "Is the 7 train running?"}).text)[-1]
+    last = _events(client.post("/api/chat", json={"q": "Is the 7 train running?"}).text)[-1]
     assert last[1]["code"] == "budget"
     chat.gate._active = 0
 
@@ -5361,3 +5361,59 @@ def test_a_page_opened_on_the_server_host_goes_to_the_public_address():
     assert C._to_site(req("/connect", "127.0.0.1:8034")) is None
     assert C.PUBLIC == "https://giriworks.com"
     assert C.connector("tok123456") == "https://giriworks.com/nycynapse/mcp/tok123456"
+
+
+def test_one_reader_has_one_answer_running_at_a_time(monkeypatch):
+    def run(question, emit):
+        return {"answer": "Fine [1].", "steps": [], "latency_ms": 5, "model": "main"}
+
+    client, chat = _chat_client(monkeypatch, _Store(), run)
+    who = chat._client(
+        type("R", (), {"headers": {}, "client": type("C", (), {"host": "testclient"})})()
+    )
+    assert chat._claim(who)  # an answer of this reader is already running
+    try:
+        last = _events(client.post("/api/chat", json={"q": "Is the 7 train running?"}).text)[-1]
+        assert last[1]["code"] == "one_at_a_time"
+    finally:
+        chat._release(who)
+    last = _events(client.post("/api/chat", json={"q": "Is the 7 train running?"}).text)[-1]
+    assert last[0] == "answer" and chat._running == {}
+
+
+def test_repeated_failed_bot_checks_stop_reaching_cloudflare(monkeypatch):
+    from nycynapse.api import chat
+
+    monkeypatch.setattr(chat, "_verify_fails", {})
+    for _ in range(chat.VERIFY_FAILS - 1):
+        chat._verify_failed("203.0.113.9")
+    assert not chat._verify_blocked("203.0.113.9")
+    chat._verify_failed("203.0.113.9")
+    assert chat._verify_blocked("203.0.113.9") and not chat._verify_blocked("203.0.113.10")
+
+
+def test_the_public_app_shows_no_schema_build_hash_or_internal_health():
+    from fastapi.testclient import TestClient
+
+    from nycynapse.api import app as A
+
+    c = TestClient(A.app)
+    assert '"openapi"' not in c.get("/openapi.json").text
+    assert c.get("/api/health/deep", headers={"x-real-ip": "203.0.113.9"}).status_code == 404
+    assert c.get("/api/chat/rate?chat=x&turn=0&v=up").json() == {"detail": "Bad request"}
+    assert A.public_version("2026.10.1+bcc67f0288") == "2026.10.1"
+    csp = c.get("/evals").headers["content-security-policy"]
+    assert "'unsafe-inline'" not in csp.split("script-src", 1)[1].split(";", 1)[0]
+
+
+def test_push_alerts_only_go_to_browsers_push_services():
+    from nycynapse.connect.push import push_host_ok
+
+    assert push_host_ok("https://fcm.googleapis.com/fcm/send/abc")
+    assert push_host_ok("https://web.push.apple.com/QAbc")
+    assert push_host_ok("https://wns2-by3p.notify.windows.com/w/?token=x")
+    assert not push_host_ok("https://127.0.0.1/x")
+    assert not push_host_ok("https://evil.example/fcm.googleapis.com")
+    assert not push_host_ok("https://fcm.googleapis.com.evil.example/x")
+    assert not push_host_ok("https://fcm.googleapis.com:8443/x")
+    assert not push_host_ok("http://fcm.googleapis.com/x")

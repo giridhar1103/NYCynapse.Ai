@@ -27,16 +27,46 @@ def _db():
     return alerts_db()
 
 
+# Browsers' own push services. A subscription naming any other host is refused, so this server
+# never sends requests to an address a caller picked.
+PUSH_HOSTS = (
+    "fcm.googleapis.com",
+    "updates.push.services.mozilla.com",
+    "web.push.apple.com",
+    ".push.apple.com",
+    ".notify.windows.com",
+)
+MAX_WATCHES = 5000
+
+
+def push_host_ok(endpoint: str) -> bool:
+    from urllib.parse import urlsplit
+
+    try:
+        u = urlsplit(endpoint)
+    except ValueError:
+        return False
+    host = (u.hostname or "").lower()
+    if u.scheme != "https" or u.port not in (None, 443) or u.username or u.password:
+        return False
+    return any(host == h or (h.startswith(".") and host.endswith(h)) for h in PUSH_HOSTS)
+
+
 def watch(sub: dict, lat: float, lon: float, radius_m: int) -> bool:
     keys = sub.get("keys") or {}
     endpoint = str(sub.get("endpoint") or "")
-    if not endpoint.startswith("https://") or len(endpoint) > 800:
+    if len(endpoint) > 800 or not push_host_ok(endpoint):
         return False
     if not keys.get("p256dh") or not keys.get("auth"):
         return False
     if not (40.4 <= lat <= 41.1 and -74.4 <= lon <= -73.6):
         return False
-    _db().execute(
+    db = _db()
+    known = db.execute("SELECT 1 FROM app.push_watch WHERE endpoint = %s", (endpoint,)).fetchone()
+    total = db.execute("SELECT count(*) FROM app.push_watch").fetchone()
+    if not known and (total[0] if not isinstance(total, dict) else total["count"]) >= MAX_WATCHES:
+        return False
+    db.execute(
         """
         INSERT INTO app.push_watch (endpoint, p256dh, auth, lat, lon, radius_m)
         VALUES (%s, %s, %s, %s, %s, %s)
@@ -62,6 +92,9 @@ def unwatch(endpoint: str) -> None:
 
 def _send(w: dict, payload: dict) -> bool:
     """Deliver one notification; False when the subscription is gone (and it is removed)."""
+    if not push_host_ok(w["endpoint"]):
+        unwatch(w["endpoint"])
+        return False
     from pywebpush import WebPushException, webpush
 
     try:

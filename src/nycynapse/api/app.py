@@ -14,6 +14,7 @@ from pathlib import Path
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -42,9 +43,21 @@ def _log_to_stderr() -> None:
 _log_to_stderr()
 log = logging.getLogger(__name__)
 settings = Settings.from_env()
-app = FastAPI(title="NYCynapse", docs_url=None, redoc_url=None)
+# No schema or docs pages: the public routes are the site's own, not an API to browse.
+app = FastAPI(title="NYCynapse", docs_url=None, redoc_url=None, openapi_url=None)
 _state: dict = {}
 _setup = threading.Lock()
+
+
+@app.exception_handler(RequestValidationError)
+async def bad_request(request: Request, exc: RequestValidationError):
+    """A malformed request gets a plain answer, not the framework's field by field report."""
+    return JSONResponse({"detail": "Bad request"}, status_code=422)
+
+
+def public_version(v: str | None) -> str | None:
+    """The catalog version without its build hash ("2026.10.1+bcc67f0288" -> "2026.10.1")."""
+    return v.split("+", 1)[0] if v else v
 
 
 def answerer() -> Answerer:
@@ -110,7 +123,7 @@ def trace(trace_id: str):
         raise HTTPException(404, "No such answer") from e
     if t is None:
         raise HTTPException(404, "No such answer")
-    return t
+    return {**t, "catalog_version": public_version(t.get("catalog_version"))}
 
 
 @app.get("/api/freshness")
@@ -182,7 +195,7 @@ def freshness():
 def catalog():
     c = answerer().ctx.catalog
     return {
-        "version": answerer().ctx.version,
+        "version": public_version(answerer().ctx.version),
         "workspaces": [
             {
                 "id": w.id,
@@ -252,12 +265,20 @@ def evals():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "catalog": answerer().ctx.version, "chat": chat.gate.stats()}
+    return {
+        "ok": True,
+        "catalog": public_version(answerer().ctx.version),
+        "chat": chat.gate.stats(),
+    }
 
 
 @app.get("/api/health/deep")
-def health_deep():
-    """Each part an answer depends on, checked for real. 503 names what is down."""
+def health_deep(request: Request):
+    """Each part an answer depends on, checked for real. 503 names what is down. Only for this
+    machine (the release script calls the port directly); anything through nginx carries
+    X-Real-IP and is told there is no such page."""
+    if request.headers.get("x-real-ip"):
+        raise HTTPException(404, "Not found")
     parts: dict[str, bool] = {}
 
     def check(name: str, fn) -> None:
@@ -317,7 +338,7 @@ def on_own_host(request: Request) -> bool:
 
 # Only this site's own scripts, styles and data, plus the bot check and the map tiles.
 CSP = (
-    "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com "
+    "default-src 'self'; script-src 'self' https://challenges.cloudflare.com "
     "https://static.cloudflareinsights.com; "
     "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org "
     "https://mesonet.agron.iastate.edu; "
@@ -329,6 +350,10 @@ CSP = (
     "frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; "
     "form-action 'self'; object-src 'none'"
 )
+
+
+# Public JSON that is the same for everyone, with how many seconds a copy may be kept.
+EDGE_CACHE = {"/api/evals": 3600, "/api/catalog": 3600, "/api/freshness": 300, "/api/pulse": 60}
 
 
 @app.middleware("http")
@@ -354,6 +379,9 @@ async def security_headers(request: Request, call_next):
         else:
             keep = "public, max-age=300"
         h.setdefault("Cache-Control", keep)
+    elif path in EDGE_CACHE and response.status_code == 200:
+        # The same for every reader and slow to change: Cloudflare keeps a copy for a while.
+        h.setdefault("Cache-Control", f"public, max-age={EDGE_CACHE[path]}")
     elif not path.startswith("/api/"):
         h.setdefault("Cache-Control", "no-cache")
     return response

@@ -24,6 +24,7 @@ import httpx
 import psycopg
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 
 from ..agent import urgent
 from ..agent.chats import IDLE_MINUTES, MAX_TURNS, ChatError, Chats, Slot
@@ -104,7 +105,57 @@ MESSAGES = {
     "paused": "The guide is paused for maintenance. Please check back shortly.",
     "verify": "We couldn't confirm you're not a bot. Reload the page and try again.",
     "length": "Questions need between 3 and 400 characters.",
+    "one_at_a_time": "Your last question is still being answered. Please wait for it to finish, "
+    "then ask the next one.",
 }
+
+# Fairness: one reader can have only this many answers running or waiting at once, so a few
+# open tabs cannot take every seat.
+PER_CLIENT = int(os.environ.get("NYCYNAPSE_CHAT_PER_CLIENT", "1"))
+_running: dict[str, int] = {}
+_running_lock = threading.Lock()
+
+
+def _claim(client: str) -> bool:
+    with _running_lock:
+        if _running.get(client, 0) >= PER_CLIENT:
+            return False
+        _running[client] = _running.get(client, 0) + 1
+        return True
+
+
+def _release(client: str) -> None:
+    with _running_lock:
+        n = _running.get(client, 0) - 1
+        if n > 0:
+            _running[client] = n
+        else:
+            _running.pop(client, None)
+
+
+# Failed bot checks per address. After a few in a short time the check is not sent to
+# Cloudflare again for a while: those requests are refused at once.
+VERIFY_FAILS, VERIFY_WINDOW_S = 5, 600
+_verify_fails: dict[str, list[float]] = {}
+_verify_lock = threading.Lock()
+
+
+def _verify_blocked(ip: str | None) -> bool:
+    now = time.monotonic()
+    with _verify_lock:
+        recent = [t for t in _verify_fails.get(ip or "?", []) if now - t < VERIFY_WINDOW_S]
+        if recent:
+            _verify_fails[ip or "?"] = recent
+        else:
+            _verify_fails.pop(ip or "?", None)
+        return len(recent) >= VERIFY_FAILS
+
+
+def _verify_failed(ip: str | None) -> None:
+    with _verify_lock:
+        if len(_verify_fails) > 10_000:  # a flood of addresses: start over rather than grow
+            _verify_fails.clear()
+        _verify_fails.setdefault(ip or "?", []).append(time.monotonic())
 
 
 def _conn() -> psycopg.Connection:
@@ -262,23 +313,28 @@ def shared(share_id: str):
     }
 
 
-@router.get("/api/chat")
-async def chat(
-    request: Request,
-    q: str = Query("", max_length=2000),
-    chat: str = "",
-    token: str = "",
-):
+class Ask(BaseModel):
+    """A question. It comes in the body of a post, with the reader's location and the home and
+    work saved on their device, so none of it lands in an address or header that gets logged.
+    What is stored of the turn has the places taken out."""
+
+    q: str = Field("", max_length=2000)
+    chat: str = Field("", max_length=64)
+    token: str = Field("", max_length=4096)
+    at: str = Field("", max_length=64)
+    home: str = Field("", max_length=64)
+    work: str = Field("", max_length=64)
+
+
+@router.post("/api/chat")
+async def chat(request: Request, ask: Ask):
     client = _client(request)
     ip = _address(request)
-    question = _clean(q)
-    # The reader's location, and the home and work saved on their device, come in headers: an
-    # address ends up in logs along the way. What is stored of the turn has them taken out.
-    spots = {k: _where(request.headers.get(f"x-nyc-{k}", "")) for k in ("at", "home", "work")}
-    where = spots.pop("at")
-    places = {k: v for k, v in spots.items() if v}
+    question = _clean(ask.q)
+    where = _where(ask.at)
+    places = {k: p for k in ("home", "work") if (p := _where(getattr(ask, k)))}
     return StreamingResponse(
-        _turn(question, chat.strip() or None, token, client, ip, where, places),
+        _turn(question, ask.chat.strip() or None, ask.token, client, ip, where, places),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
@@ -302,6 +358,34 @@ async def _turn(
     ip: str | None,
     where: tuple[float, float] | None = None,
     places: dict[str, tuple[float, float]] | None = None,
+):
+    """One question, while no other answer of the same reader is running or waiting."""
+    if not _claim(client):
+        call = urgent.number(question)
+        if call:
+            yield _sse("urgent", {"call": call, "text": urgent.with_number(None, call)})
+        yield _sse("error", {"code": "one_at_a_time", "message": MESSAGES["one_at_a_time"]})
+        return
+    owner = {"worker": False}
+    inner = _answer(question, chat_id, token, client, ip, where, places, owner)
+    try:
+        async for chunk in inner:
+            yield chunk
+    finally:
+        await inner.aclose()
+        if not owner["worker"]:
+            _release(client)
+
+
+async def _answer(
+    question: str,
+    chat_id: str | None,
+    token: str,
+    client: str,
+    ip: str | None,
+    where: tuple[float, float] | None,
+    places: dict[str, tuple[float, float]] | None,
+    owner: dict,
 ):
     loop = asyncio.get_running_loop()
     personal = bool(where or places)  # never cached or replayed to anyone else
@@ -334,9 +418,14 @@ async def _turn(
         yield err("budget")
         return
     strict = spent >= DAILY_USD / 2
-    if chat_id is None and not await asyncio.to_thread(verify_turnstile, token, ip, strict):
-        yield err("verify")
-        return
+    if chat_id is None:
+        if _verify_blocked(ip):
+            yield err("verify")
+            return
+        if not await asyncio.to_thread(verify_turnstile, token, ip, strict):
+            _verify_failed(ip)
+            yield err("verify")
+            return
     try:
         slot: Slot = await asyncio.to_thread(chats().begin, chat_id, client)
     except ChatError as e:
@@ -453,6 +542,7 @@ async def _turn(
             )
         finally:
             gate.done()
+            _release(client)
             loop.call_soon_threadsafe(events.put_nowait, None)
             # This thread ends here; so does its database connection.
             conn = getattr(_local, "conn", None)
@@ -460,6 +550,7 @@ async def _turn(
                 conn.close()
             _local.conn = None
 
+    owner["worker"] = True  # from here the worker gives the reader's claim back
     threading.Thread(target=work, daemon=True, name="chat-turn").start()
     yield _sse("status", {"text": "Reading your question"})
     while True:

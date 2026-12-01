@@ -351,19 +351,21 @@ class Guide {
         return;
       }
     }
-    // Saved home and work go only with a question that names them, and with the follow-ups to it, because the server does not keep them. They travel in
-    // headers: an address ends up in logs along the way.
+    // Saved home and work go only with a question that names them, and with the follow-ups to it, because the server does not keep them. The question
+    // and these places travel in the body of a post, never in the address or headers, which end up in logs along the way.
     const kept = places(), spots = {};
     if (!this.chat) this.named = new Set();
     for (const kind of ["home", "work"]) {
       if (NAMES[kind].test(q)) this.named.add(kind);
-      if (kept[kind] && this.named.has(kind)) spots[`X-NYC-${kind}`] = kept[kind];
+      if (kept[kind] && this.named.has(kind)) spots[kind] = kept[kind];
     }
-    if (this.where) spots["X-NYC-At"] = this.where;
+    if (this.where) spots.at = this.where;
     this.personal = Object.keys(spots).length > 0;
-    const qs = new URLSearchParams({ q, chat: this.chat || "", token });
+    const body = JSON.stringify({ q, chat: this.chat || "", token, ...spots });
     try {
-      const r = await fetch(url("api/chat?" + qs), { headers: { Accept: "text/event-stream", ...spots } });
+      const r = await fetch(url("api/chat"), {
+        method: "POST", body, headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
+      });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const reader = r.body.getReader(), dec = new TextDecoder();
       let buf = "", ended = false;

@@ -536,6 +536,8 @@ async def watch_api(request: Request):
         return JSONResponse(
             {"ok": False, "error": "too many changes"}, status_code=429, headers=cors
         )
+    if len(_watch_hits) > 10_000:  # a flood of addresses: start over rather than grow
+        _watch_hits.clear()
     _watch_hits[client] = recent + [time.time()]
     try:
         data = await request.json()
