@@ -1,0 +1,36 @@
+{
+  "roles": {
+    "default": "claude-sonnet-5.6",
+    "agent": "claude-sonnet-5.6",
+    "agent_fallback": "gemini-3.8-flash",
+    "judge": "gpt-6-astra",
+    "auditor": "gpt-6-astra"
+  },
+  "providers": {
+    "claude-sonnet-5.6": {
+      "type": "anthropic",
+      "label": "Claude Sonnet 5.6",
+      "model": "claude-sonnet-5-6",
+      "effort": "low",
+      "api_key_env": "ANTHROPIC_API_KEY",
+      "price_per_mtok": { "input": 2, "output": 10, "cache_read": 0.1 }
+    },
+    "gemini-3.8-flash": {
+      "type": "google",
+      "label": "Gemini 3.8 Flash",
+      "model": "gemini-3.8-flash",
+      "effort": "low",
+      "api_key_env": "GOOGLE_API_KEY",
+      "price_per_mtok": { "input": 0.75, "output": 3.75 }
+    },
+    "gpt-6-astra": {
+      "type": "openai",
+      "label": "GPT-6-Astra",
+      "model": "gpt-6-astra",
+      "effort": "high",
+      "strict_schema": true,
+      "api_key_env": "OPENAI_API_KEY",
+      "price_per_mtok": { "input": 10, "output": 50 }
+    }
+  }
+}

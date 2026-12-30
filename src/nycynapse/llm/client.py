@@ -1,12 +1,14 @@
-"""Provider-agnostic model client.
+"""Provider-agnostic model client, built on LangChain chat models.
 
 Providers and the role each one plays (router, planner, sql, judge, ...) come from a JSON file
-outside the repository, named by NYCYNAPSE_PROVIDERS. Three provider types are supported:
+outside the repository, named by NYCYNAPSE_PROVIDERS (see providers.example.json). Three
+provider types are supported:
 
-- anthropic: the Messages API over HTTPS, key from an environment variable
-- openai: any OpenAI-compatible chat completions endpoint
-- command: a local inference runtime run as a subprocess, prompt on stdin, reply on stdout
-  (plain text or a JSON envelope with a `result` field)
+- anthropic: the Claude API (ChatAnthropic)
+- openai: the OpenAI API, or any compatible endpoint with a base_url (ChatOpenAI)
+- google: the Gemini API (ChatGoogleGenerativeAI)
+
+Each reads its key from the environment variable named by api_key_env.
 """
 
 from __future__ import annotations
@@ -17,16 +19,15 @@ import logging
 import os
 import random
 import re
-import subprocess
-import tempfile
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any
+from functools import lru_cache
+from typing import TYPE_CHECKING, Any
 
-import httpx
+if TYPE_CHECKING:
+    from langchain_core.language_models import BaseChatModel
 
-from . import warm
 
 # Calls in flight per provider. Each vendor has its own limits, so different vendors can run
 # side by side.
@@ -153,69 +154,155 @@ def parse_json(text: str) -> Any:
         return json.JSONDecoder().raw_decode(text[start:])[0]
 
 
-def _anthropic(pid: str, p: dict, system: str, prompt: str, schema: dict | None) -> LLMResult:
-    key = os.environ.get(p.get("api_key_env", "ANTHROPIC_API_KEY"), "")
+KEY_ENV = {
+    "anthropic": "ANTHROPIC_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "google": "GOOGLE_API_KEY",
+}
+
+# Stop reasons that mean the reply is cut short, declined, or not what the schema asked for.
+UNUSABLE = {
+    "refusal",
+    "content_filter",
+    "safety",
+    "prohibited_content",
+    "max_tokens",
+    "length",
+    "model_context_window_exceeded",
+    "schema_enforcement_failed",
+}
+
+
+def chat_model(p: dict) -> BaseChatModel:
+    """The LangChain chat model for one provider entry. Models are kept between calls so
+    their connections are reused. Vendor packages take seconds to load, so only the one in use
+    is imported, at its first call."""
+    return _build(json.dumps(p, sort_keys=True))
+
+
+@lru_cache(maxsize=64)
+def _build(entry: str) -> BaseChatModel:
+    p = json.loads(entry)
+    kind = p.get("type")
+    if kind not in KEY_ENV:
+        raise LLMError(f"unknown provider type {kind!r}; known: {', '.join(KEY_ENV)}")
+    key_env = p.get("api_key_env", KEY_ENV[kind])
+    key = os.environ.get(key_env, "")
+    if not key:
+        if kind != "openai" or not p.get("base_url"):
+            raise LLMError(f"set {key_env} to use {p['model']}")
+        key = "unused"  # a local endpoint without authentication
+    # complete_with() retries, so the client does not retry underneath it.
+    args: dict[str, Any] = {
+        "model": p["model"],
+        "api_key": key,
+        "timeout": p.get("timeout", 180),
+        "max_retries": 0,
+    }
+    if p.get("base_url"):
+        args["base_url"] = p["base_url"]
+    if p.get("max_tokens"):
+        args["max_tokens"] = p["max_tokens"]
+    effort = p.get("effort")
+    if kind == "anthropic":
+        args.setdefault("max_tokens", 16000)
+        from langchain_anthropic import ChatAnthropic
+
+        return ChatAnthropic(**args, **({"effort": effort} if effort else {}))
+    if kind == "openai":
+        from langchain_openai import ChatOpenAI
+
+        return ChatOpenAI(**args, **({"reasoning_effort": effort} if effort else {}))
+    # The Gemini client counts the first try as one of its retries.
+    args["max_retries"] = 1
+    from langchain_google_genai import ChatGoogleGenerativeAI
+
+    return ChatGoogleGenerativeAI(**args, **({"thinking_level": effort} if effort else {}))
+
+
+def has_open_map(schema: Any) -> bool:
+    """Whether a schema holds an object with no listed keys, such as {metric: number}.
+    Structured output returns those empty without an error."""
+    if isinstance(schema, list):
+        return any(has_open_map(v) for v in schema)
+    if not isinstance(schema, dict):
+        return False
+    if schema.get("type") == "object" and not schema.get("properties"):
+        return True
+    return any(has_open_map(v) for v in schema.values())
+
+
+def _chat(pid: str, p: dict, system: str, prompt: str, schema: dict | None) -> LLMResult:
+    llm = chat_model(p)
+    if schema is not None and p.get("strict_schema"):
+        schema = strict_schema(schema)
+    enforce = schema is not None and p.get("json_schema", True) and not has_open_map(schema)
+    if schema is not None and not enforce:
+        prompt += (
+            "\n\nReply with one JSON object that matches this schema and nothing else:\n"
+            + json.dumps(schema)
+        )
+    # A turn makes several calls with the same instructions. Marking them lets the Claude API
+    # read them from its cache; the other vendors cache repeated prefixes on their own.
+    instructions: Any = system
+    if p["type"] == "anthropic":
+        instructions = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+    messages = [("system", instructions), ("human", prompt)]
     t0 = time.monotonic()
-    r = httpx.post(
-        p.get("base_url", "https://api.anthropic.com") + "/v1/messages",
-        headers={
-            "x-api-key": key,
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json",
-        },
-        json={
-            "model": p["model"],
-            "max_tokens": p.get("max_tokens", 4000),
-            "system": system,
-            "messages": [{"role": "user", "content": prompt}],
-        },
-        timeout=p.get("timeout", 180),
-    )
-    if r.status_code >= 400:
-        raise LLMError(f"HTTP {r.status_code}: {r.text[:300]}")
-    d = r.json()
-    text = "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text")
-    u = d.get("usage", {})
+    try:
+        if enforce:
+            kwargs = {"strict": True} if p.get("strict_schema") and p["type"] == "openai" else {}
+            out = llm.with_structured_output(
+                {"title": "result", **schema}, method="json_schema", include_raw=True, **kwargs
+            ).invoke(messages)
+            reply, parsed = out["raw"], out["parsed"]
+        else:
+            reply, parsed = llm.invoke(messages), None
+    except Exception as e:  # noqa: BLE001 - each vendor SDK has its own error classes
+        raise _vendor_error(e) from e
+    ms = int((time.monotonic() - t0) * 1000)
+    meta = reply.response_metadata
+    stop = str(meta.get("stop_reason") or meta.get("finish_reason") or "").lower()
+    if stop in UNUSABLE:
+        raise LLMError(f"unusable reply: {stop}")
+    text = json.dumps(parsed) if parsed is not None else reply.text
+    if not text.strip():
+        raise LLMError("empty reply")
+    usage = reply.usage_metadata or {}
     return LLMResult(
         text,
         p["model"],
         pid,
-        int((time.monotonic() - t0) * 1000),
-        u.get("input_tokens"),
-        u.get("output_tokens"),
+        ms,
+        usage.get("input_tokens"),
+        usage.get("output_tokens"),
+        _list_price(p, usage),
     )
 
 
-def _openai(pid: str, p: dict, system: str, prompt: str, schema: dict | None) -> LLMResult:
-    key = os.environ.get(p.get("api_key_env", "OPENAI_API_KEY"), "")
-    body: dict[str, Any] = {
-        "model": p["model"],
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-    }
-    if schema and p.get("json_schema", True):
-        body["response_format"] = {
-            "type": "json_schema",
-            "json_schema": {"name": "result", "schema": schema},
-        }
-    t0 = time.monotonic()
-    r = httpx.post(
-        p.get("base_url", "https://api.openai.com/v1") + "/chat/completions",
-        headers={"Authorization": f"Bearer {key}"},
-        json=body,
-        timeout=p.get("timeout", 180),
-    )
-    if r.status_code >= 400:
-        raise LLMError(f"HTTP {r.status_code}: {r.text[:300]}")
-    d = r.json()
-    u = d.get("usage", {})
-    return LLMResult(
-        d["choices"][0]["message"]["content"],
-        p["model"],
-        pid,
-        int((time.monotonic() - t0) * 1000),
-        u.get("prompt_tokens"),
-        u.get("completion_tokens"),
-    )
+def _vendor_error(e: Exception) -> Exception:
+    """One vendor's exception as ours: out of allowance, out of time, or a plain failure."""
+    status = getattr(e, "status_code", None) or getattr(e, "code", None)
+    name = type(e).__name__
+    if status == 429 or name.endswith("RateLimitError"):
+        return ProviderLimit(f"HTTP 429: {str(e)[:280]}")
+    if "Timeout" in name or "timed out" in str(e).lower():
+        return LLMError("model call timed out")
+    return LLMError(f"HTTP {status}: {str(e)[:300]}" if status else f"{name}: {str(e)[:300]}")
+
+
+def _list_price(p: dict, usage: dict) -> float | None:
+    """Cost in dollars at the prices per million tokens in the provider entry. Input read from
+    the prompt cache uses cache_read when it is listed."""
+    price = p.get("price_per_mtok")
+    if not price or usage.get("input_tokens") is None:
+        return None
+    cached = (usage.get("input_token_details") or {}).get("cache_read") or 0
+    return (
+        (usage["input_tokens"] - cached) * price["input"]
+        + cached * price.get("cache_read", price["input"])
+        + (usage.get("output_tokens") or 0) * price["output"]
+    ) / 1_000_000
 
 
 def strict_schema(schema: dict) -> dict:
@@ -268,176 +355,7 @@ def _nullable(sub: dict) -> dict:
     return sub
 
 
-def _command(pid: str, p: dict, system: str, prompt: str, schema: dict | None) -> LLMResult:
-    if schema is not None and p.get("strict_schema"):
-        schema = strict_schema(schema)
-    if p.get("system_in_prompt"):
-        # For tools with no system prompt option: mark the instructions off clearly so they
-        # read as the rules for the task, not as part of the question. These tools are coding
-        # agents; left alone they try to run commands to explore, which ends the turn empty.
-        system = (
-            f"{system}\n\nAnswer from this message alone. Do not use tools, run commands or "
-            "read files: everything you need is below. Reply with the answer only."
-        )
-        prompt = f"<instructions>\n{system}\n</instructions>\n\n<task>\n{prompt}\n</task>"
-    if warm.usable(p):
-        return _command_warm(pid, p, system, prompt, schema)
-    with tempfile.TemporaryDirectory() as td:
-        schema_path, out_path = os.path.join(td, "schema.json"), os.path.join(td, "out.txt")
-        if schema is not None:
-            with open(schema_path, "w") as fh:
-                json.dump(schema, fh)
-        # Some tools only take the prompt as an argument; Linux caps one argument at 128 KB.
-        if p.get("prompt_arg") and len(prompt.encode()) > 120_000:
-            raise LLMError("prompt too long to pass as an argument")
-        subst = {
-            "{prompt}": prompt if p.get("prompt_arg") else "",
-            "{system}": system,
-            "{schema_file}": schema_path,
-            "{out_file}": out_path,
-            "{model}": p.get("model", ""),
-            "{effort}": p.get("effort", "low"),
-            "{schema_json}": json.dumps(schema) if schema is not None else "",
-        }
-        argv: list[str] = []
-        for a in p["argv"]:
-            if a in ("{schema_file}", "{schema_json}") and schema is None:
-                if argv:
-                    argv.pop()
-                continue
-            for k, v in subst.items():
-                a = a.replace(k, v)
-            argv.append(a)
-        t0 = time.monotonic()
-        try:
-            proc = subprocess.run(
-                argv,
-                input=None if p.get("prompt_arg") else prompt,
-                capture_output=True,
-                text=True,
-                timeout=p.get("timeout", 300),
-                cwd=p.get("cwd", td),
-                env=dict(os.environ, NO_COLOR="1"),
-            )
-        except subprocess.TimeoutExpired as e:
-            raise LLMError("model call timed out") from e
-        ms = int((time.monotonic() - t0) * 1000)
-        out = proc.stdout
-        if os.path.exists(out_path):
-            with open(out_path) as fh:
-                out = fh.read() or out
-    if p.get("parse") == "json_result":
-        try:
-            d = json.loads(proc.stdout)
-        except json.JSONDecodeError as e:
-            raise LLMError(f"unreadable reply: {(proc.stderr or proc.stdout)[:300]}") from e
-        return _json_result(pid, p, d, ms)
-    if p.get("parse") == "agy_json":
-        return _agy_result(pid, p, proc, ms)
-    if p.get("parse") == "codex_jsonl":
-        return _codex_result(pid, p, proc, out, ms)
-    if proc.returncode != 0 and not out.strip():
-        raise LLMError(f"exited {proc.returncode}: {proc.stderr[:300]}")
-    return LLMResult(out.strip(), p.get("model", ""), pid, ms)
-
-
-def _command_warm(pid: str, p: dict, system: str, prompt: str, schema: dict | None) -> LLMResult:
-    """The same call through a process started ahead of time (see warm.py)."""
-    subst = {
-        "{prompt}": "",
-        "{system}": system,
-        "{model}": p.get("model", ""),
-        "{effort}": p.get("effort", "low"),
-        "{schema_json}": json.dumps(schema) if schema is not None else "",
-    }
-    argv: list[str] = []
-    for a in p["argv"]:
-        if a in ("{schema_file}", "{schema_json}") and schema is None:
-            if argv:
-                argv.pop()
-            continue
-        for k, v in subst.items():
-            a = a.replace(k, v)
-        argv.append(a)
-    key = (pid, system, subst["{schema_json}"])
-    try:
-        d, ms, was_warm = warm.call(key, argv, prompt, p.get("timeout", 300))
-    except TimeoutError as e:
-        raise LLMError("model call timed out") from e
-    except (EOFError, OSError) as e:
-        raise LLMError(f"model process failed: {e}") from e
-    log.debug("model %s from a %s process", pid, "waiting" if was_warm else "new")
-    return _json_result(pid, p, d, ms)
-
-
-def _json_result(pid: str, p: dict, d: dict, ms: int) -> LLMResult:
-    """The result envelope of a tool that answers in one JSON object."""
-    if d.get("is_error"):
-        raise LLMError(f"{d.get('subtype')}: {str(d.get('result'))[:300]}")
-    text = d.get("result", "")
-    if isinstance(d.get("structured_output"), dict | list):
-        text = json.dumps(d["structured_output"])
-    u = d.get("usage") or {}
-    tin = (
-        sum(
-            u.get(k) or 0
-            for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
-        )
-        or None
-    )
-    return LLMResult(
-        text, p.get("model", ""), pid, ms, tin, u.get("output_tokens"), d.get("total_cost_usd")
-    )
-
-
-def _agy_result(pid: str, p: dict, proc, ms: int) -> LLMResult:
-    """A JSON envelope with status, structured_output and usage."""
-    try:
-        d = json.loads(proc.stdout)
-    except json.JSONDecodeError as e:
-        raise LLMError(f"unreadable reply: {(proc.stderr or proc.stdout)[:300]}") from e
-    if d.get("status") != "SUCCESS":
-        raise LLMError(f"{d.get('status')}: {str(d.get('error') or d.get('response'))[:300]}")
-    so = d.get("structured_output")
-    text = json.dumps(so) if isinstance(so, dict | list) else d.get("response", "")
-    if not text.strip():
-        # A turn that ended in a refused tool call reports success with nothing in it.
-        raise LLMError(f"empty reply: {proc.stderr.strip()[-200:]}")
-    u = d.get("usage") or {}
-    tin = u.get("input_tokens")
-    tout = (u.get("output_tokens") or 0) + (u.get("thinking_tokens") or 0)
-    return LLMResult(text, p.get("model", ""), pid, ms, tin, tout, _list_price(p, tin, tout))
-
-
-def _codex_result(pid: str, p: dict, proc, out: str, ms: int) -> LLMResult:
-    """Event lines: the reply is in the output file, usage in the turn.completed event."""
-    usage, error = {}, None
-    for line in proc.stdout.splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if event.get("type") == "turn.completed":
-            usage = event.get("usage") or {}
-        elif event.get("type") in ("turn.failed", "error"):
-            error = json.dumps(event)[:300]
-    if not out.strip() or out.strip() == proc.stdout.strip():
-        raise LLMError(error or f"no reply: {proc.stderr[-300:]}")
-    tin = usage.get("input_tokens")
-    tout = (usage.get("output_tokens") or 0) + (usage.get("reasoning_output_tokens") or 0)
-    return LLMResult(out.strip(), p.get("model", ""), pid, ms, tin, tout, _list_price(p, tin, tout))
-
-
-def _list_price(p: dict, tokens_in: int | None, tokens_out: int | None) -> float | None:
-    """Cost at the provider's published per-token price, for plans that do not bill
-    per call. Prices are per million tokens."""
-    price = p.get("price_per_mtok")
-    if not price or tokens_in is None:
-        return None
-    return (tokens_in * price["input"] + (tokens_out or 0) * price["output"]) / 1_000_000
-
-
-_IMPL = {"anthropic": _anthropic, "openai": _openai, "command": _command}
+_IMPL = dict.fromkeys(KEY_ENV, _chat)
 
 
 def complete(
@@ -470,7 +388,7 @@ def complete_with(
                 raise ProviderBusy(f"{pid} is busy with other questions")
             waited = int((time.monotonic() - asked) * 1000)
             try:
-                r = _IMPL[p["type"]](pid, p, system, prompt, schema)
+                r = _IMPL.get(p["type"], _chat)(pid, p, system, prompt, schema)
             finally:
                 lock.release()
             log.info(
