@@ -172,7 +172,7 @@ Conversations are stored privately for 30 days and then deleted. Nothing one rea
 | `/catalog` | The domains, models and governed metrics |
 | `/trace?id=` | The route one pipeline answer took, with the plan, SQL, timings and cost |
 
-The model provider is pluggable and set in a providers file, by role.
+The model provider is pluggable and set in a providers file, by role. Calls go through LangChain chat models, so the Claude, OpenAI and Gemini APIs work, and so does any OpenAI-compatible endpoint. Start from [`providers.example.json`](providers.example.json).
 
 ## MCP servers
 
@@ -237,7 +237,9 @@ Keys for the live tools (Serper, Tavily, an NYC Open Data app token, a 511NY fee
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install -e ".[dev,mcp]"
-set -a; . /path/to/env; set +a        # NYC_LAKE_PG_DSN, NYC_APP_PG_DSN
+cp providers.example.json providers.json
+set -a; . /path/to/env; set +a        # NYC_LAKE_PG_DSN, NYC_APP_PG_DSN,
+                                      # NYCYNAPSE_PROVIDERS=providers.json, ANTHROPIC_API_KEY
 
 .venv/bin/nycynapse export-gold      # refresh the gold snapshot from the lake
 .venv/bin/nycynapse check            # validate the semantic layer

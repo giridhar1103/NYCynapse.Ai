@@ -8,3 +8,4 @@ __pycache__/
 docs/PLAN.md
 evals/runs/
 evals/snapshot.yaml
+providers.json
