@@ -14,7 +14,7 @@ const TOOL = {
   trip_plan: ["T", "live", "Trip planner"], citibike_now: ["B", "live", "Citi Bike now"], nearby: ["N", "live", "Restrooms and fountains"], opening_hours: ["H", "live", "Opening hours"], restaurant_inspections: ["I", "live", "Restaurant inspections"], alerts_near: ["!", "live", "Alerts near a place"], street_closures: ["X", "live", "Street closures"], air_quality: ["A", "live", "Air quality"], next_trains: ["T", "live", "Next trains"], station_access: ["E", "live", "Station elevators"], transit_changes: ["T", "live", "Train and bus changes"],
   web_search: ["G", "web", "Web search"], read_page: ["R", "web", "Reading a page"],
 };
-const MODEL_NAMES = { "claude-sonnet-5.5": "Claude Sonnet 5.5", "gemini-3.8-flash": "Gemini 3.8 Flash", "gemini-3.7-flash": "Gemini 3.7 Flash" };
+const MODEL_NAMES = { "claude-sonnet-5.6": "Claude Sonnet 5.6", "claude-sonnet-5.5": "Claude Sonnet 5.5", "gemini-3.8-flash": "Gemini 3.8 Flash", "gemini-3.7-flash": "Gemini 3.7 Flash" };
 
 const $ = (id) => document.getElementById(id);
 

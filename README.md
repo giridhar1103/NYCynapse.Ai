@@ -42,7 +42,7 @@ Each tool result can carry map layers: boroughs, neighborhoods or ZIP codes shad
 | Time per answer | 150 seconds, then it answers with what it has |
 | Conversation | A question and 5 follow-ups, with memory of earlier turns; ends after 30 minutes idle |
 | Answers at once | 5, with a line of 10 that shows each reader their place, then a full-capacity message |
-| Models | Claude Sonnet 5.5, with Gemini 3.8 Flash taking over when it is out of allowance |
+| Models | Claude Sonnet 5.6, with Gemini 3.8 Flash taking over when it is out of allowance |
 
 The live and web tools run as an MCP server; the guide is an MCP host that connects to it, and falls back to calling the same functions directly if the server process dies. See [MCP servers](#mcp-servers).
 
@@ -246,7 +246,7 @@ set -a; . /path/to/env; set +a        # NYC_LAKE_PG_DSN, NYC_APP_PG_DSN
 
 .venv/bin/nycynapse eval-pin                           # freeze a lake snapshot for evaluation
 .venv/bin/nycynapse eval --system e4 --split dev \
-    --model claude-sonnet-5.5                          # run a build over a split
+    --model claude-sonnet-5.6                          # run a build over a split
 .venv/bin/nycynapse audit-gold --split dev             # have three models review the answer key
 .venv/bin/nycynapse eval-report                        # intervals, paired tests, the table above
 

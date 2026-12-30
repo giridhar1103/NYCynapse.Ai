@@ -391,7 +391,7 @@ def _json_result(pid: str, p: dict, d: dict, ms: int) -> LLMResult:
 
 
 def _agy_result(pid: str, p: dict, proc, ms: int) -> LLMResult:
-    """Antigravity print mode: a JSON envelope with status, structured_output and usage."""
+    """A JSON envelope with status, structured_output and usage."""
     try:
         d = json.loads(proc.stdout)
     except json.JSONDecodeError as e:
@@ -410,7 +410,7 @@ def _agy_result(pid: str, p: dict, proc, ms: int) -> LLMResult:
 
 
 def _codex_result(pid: str, p: dict, proc, out: str, ms: int) -> LLMResult:
-    """codex exec --json: the reply is in the -o file, usage in the turn.completed event."""
+    """Event lines: the reply is in the output file, usage in the turn.completed event."""
     usage, error = {}, None
     for line in proc.stdout.splitlines():
         try:
@@ -429,7 +429,7 @@ def _codex_result(pid: str, p: dict, proc, out: str, ms: int) -> LLMResult:
 
 
 def _list_price(p: dict, tokens_in: int | None, tokens_out: int | None) -> float | None:
-    """Cost at the provider's published per-token price, for subscriptions that do not bill
+    """Cost at the provider's published per-token price, for plans that do not bill
     per call. Prices are per million tokens."""
     price = p.get("price_per_mtok")
     if not price or tokens_in is None:
